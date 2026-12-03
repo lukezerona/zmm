@@ -25,7 +25,7 @@ const SEED_PAIRS = [
 ] as const;
 
 type RequestBody = {
-  mode?: "check" | "status" | "preview" | "send";
+  mode?: "check" | "status" | "preview" | "send" | "email-health";
   approvedBy?: string;
 };
 
@@ -438,6 +438,23 @@ const handler = {
       const body = req.body ? asRequestBody(await req.json()) : {};
       const mode = body.mode ?? "status";
       const config = await loadCommunicationConfig(ctx.supabaseAdmin);
+
+      if (mode === "email-health") {
+        const message = "ZMM's production email service accepted this weekly test. This check uses the same Brevo API key as tournament announcements and bracket reminders.";
+        const messageId = await sendBrevoEmail({
+          config,
+          toEmail: config.commissioner_email,
+          toName: config.commissioner_name,
+          content: {
+            subject: "ZMM production email check",
+            textContent: message,
+            htmlContent: `<p>${message}</p>`,
+          },
+          idempotencyKey: `zmm-email-health-${new Date().toISOString().slice(0, 10)}`,
+          tags: ["email-health"],
+        });
+        return Response.json({ status: "accepted", messageId });
+      }
 
       if (mode === "preview") {
         const sampleSummary: FieldSummary = {
