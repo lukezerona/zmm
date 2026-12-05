@@ -316,14 +316,43 @@
 }
 
 .entryCountdown {
-  display: flex;
+  display: inline-flex;
+  max-width: 100%;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-top: 10px;
-  color: #53c7fb;
-  font-size: 12px;
+  padding: 6px 9px;
+  border: 1px solid #204a60;
+  border-radius: 8px;
+  color: #8bdcff;
+  background: #0b2433;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+
+.entryCountdown > svg {
+  flex: none;
+}
+
+.entryCountdownCopy {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  font-size: 13px;
+  line-height: 1.15;
+}
+
+.entryCountdownCopy > strong {
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.entryCountdownUrgent {
+  border-color: #bd505e;
+  color: #ffb0b9;
+  background: #391b23;
 }
 
 .toolbarActions {
@@ -1027,9 +1056,21 @@
   }
 
   .mobileProgressCard .entryCountdown {
-    align-items: flex-start;
-    font-size: 10px;
-    line-height: 1.35;
+    display: grid;
+    width: fit-content;
+    grid-template-columns: 16px minmax(0, 1fr);
+    gap: 2px 5px;
+    padding: 6px;
+  }
+
+  .mobileProgressCard .entryCountdownCopy {
+    display: contents;
+    font-size: 11px;
+  }
+
+  .mobileProgressCard .entryCountdownCopy > strong {
+    grid-column: 1 / -1;
+    font-size: clamp(14px, 4.2vw, 18px);
   }
 
   .identityCard .bracketSelector {

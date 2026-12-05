@@ -16,6 +16,7 @@ import {
   Save,
   ShieldCheck,
   Trash2,
+  TriangleAlert,
   Trophy,
   X,
 } from "lucide-react";
@@ -48,6 +49,7 @@ import {
 import styles from "./bracket.module.css";
 
 const TOTAL_PICKS = 63;
+const ENTRY_WARNING_WINDOW_MS = 24 * 60 * 60 * 1_000;
 const VENMO_PAYMENT_MESSAGE =
   "Bracket saved! Please send the $10 entry fee on Venmo to @Luke-Zerona.";
 const VENMO_PROFILE_URL = "https://venmo.com/u/Luke-Zerona";
@@ -88,6 +90,30 @@ function countdownLabel(milliseconds: number) {
   if (days > 0) return `${days}d ${hours}h ${minutes}m`;
   if (hours > 0) return `${hours}h ${minutes}m ${seconds}s`;
   return `${minutes}m ${seconds}s`;
+}
+
+function EntryCountdown({
+  remaining,
+  deadline,
+}: {
+  remaining: number;
+  deadline: string | null;
+}) {
+  const isUrgent = remaining < ENTRY_WARNING_WINDOW_MS;
+  const Icon = isUrgent ? TriangleAlert : Clock3;
+
+  return (
+    <time
+      className={`${styles.entryCountdown}${isUrgent ? ` ${styles.entryCountdownUrgent}` : ""}`}
+      dateTime={deadline ?? undefined}
+    >
+      <Icon size={16} aria-hidden="true" />
+      <span className={styles.entryCountdownCopy}>
+        <span>Entries lock in</span>{" "}
+        <strong>{countdownLabel(remaining)}</strong>
+      </span>
+    </time>
+  );
 }
 
 export default function BracketPage() {
@@ -981,13 +1007,7 @@ export default function BracketPage() {
               />
             </div>
             {millisecondsUntilLock !== null && !locked && (
-              <time
-                className={styles.entryCountdown}
-                dateTime={entryDeadline ?? undefined}
-              >
-                <Clock3 size={14} aria-hidden="true" />
-                Entries lock in {countdownLabel(millisecondsUntilLock)}
-              </time>
+              <EntryCountdown remaining={millisecondsUntilLock} deadline={entryDeadline} />
             )}
           </div>
           <div className={styles.toolbarActions}>
@@ -1045,13 +1065,7 @@ export default function BracketPage() {
             <i style={{ width: `${(completedPicks / TOTAL_PICKS) * 100}%` }} />
           </div>
           {millisecondsUntilLock !== null && !locked && (
-            <time
-              className={styles.entryCountdown}
-              dateTime={entryDeadline ?? undefined}
-            >
-              <Clock3 size={14} aria-hidden="true" />
-              Entries lock in {countdownLabel(millisecondsUntilLock)}
-            </time>
+            <EntryCountdown remaining={millisecondsUntilLock} deadline={entryDeadline} />
           )}
         </div>
         <div className={styles.toolbarActions}>
