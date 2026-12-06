@@ -341,7 +341,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: 24px;
-  padding: 64px 0 30px;
+  padding: 24px 0 30px;
   scroll-margin-top: 90px;
 }
 
@@ -922,6 +922,12 @@
   align-items: start;
   gap: 18px;
   padding-top: 74px;
+}
+
+@media (min-width: 761px) {
+  .desktopGameDayCarousel + .tournamentWorkspace {
+    padding-top: 18px;
+  }
 }
 
 .tournamentWorkspaceCollapsed {
@@ -1927,8 +1933,6 @@
   min-height: 42px;
   display: grid;
   grid-template-columns: var(--pick-seed-width, 22px) minmax(0, 1fr);
-  grid-auto-flow: column;
-  grid-auto-columns: max-content;
   align-items: center;
   gap: 3px;
   padding: 6px 5px;
@@ -1952,10 +1956,6 @@
   position: absolute;
   inset: 0;
   content: "";
-}
-
-.pickRow:has(.pickResultIcon) [data-clipped]::before {
-  inset-inline-end: 22px;
 }
 
 .selectedPick {
@@ -1986,12 +1986,6 @@
     rgba(112, 24, 40, 0.17)
   );
   box-shadow: inset 3px 0 #ff657d;
-}
-
-.pickResultIcon {
-  display: grid;
-  place-items: center;
-  color: #ff7187;
 }
 
 .pickResultText {

@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleX, Radio, Trophy } from "lucide-react";
+import { Radio, Trophy } from "lucide-react";
 import {
   BracketEntry,
   BracketMatchup,
@@ -317,16 +317,9 @@ export function PlayerPickCard({
             <strong>
               <OverflowName text={entry.name} />
             </strong>
-            {correct && (
-              <span className={styles.pickResultText}>Correct pick</span>
-            )}
-            {incorrect && (
-              <span
-                className={styles.pickResultIcon}
-                aria-label="Incorrect pick"
-                title="Incorrect pick"
-              >
-                <CircleX size={15} aria-hidden="true" />
+            {(correct || incorrect) && (
+              <span className={styles.pickResultText}>
+                {correct ? "Correct pick" : "Incorrect pick"}
               </span>
             )}
           </div>
