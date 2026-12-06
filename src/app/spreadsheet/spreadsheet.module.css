@@ -834,6 +834,11 @@ thead .stickyCell {
     margin-top: 6px;
   }
 
+  .masterParticipant .mobileParticipantStats {
+    grid-template-columns: repeat(2, max-content);
+    column-gap: 10px;
+  }
+
   .participant .mobileParticipantStats span {
     display: flex;
     align-items: baseline;
@@ -861,8 +866,12 @@ thead .stickyCell {
 
   .participant .mobileParticipantStats .mobileTiebreakStat {
     grid-column: 1 / -1;
+  }
+
+  .participant.masterParticipant .mobileParticipantStats > span {
     justify-content: flex-start;
-    gap: 5px;
+    gap: 4px;
+    font-variant-numeric: tabular-nums;
   }
 
   .mobileRainManTiebreaker {

@@ -851,11 +851,7 @@ export default function SpreadsheetPage() {
       >
         <div className={styles.sheetToolbar}>
           <div className={styles.sheetHeading}>
-            <span>
-              {historySeasonYear === null
-                ? `${leaderboard.rows.length} PARTICIPANTS`
-                : `${historySeasonYear} ARCHIVE · ${leaderboard.rows.length} PARTICIPANTS`}
-            </span>
+            <span>{leaderboard.rows.length} PARTICIPANTS</span>
             <h2>
               {historySeasonYear === null
                 ? "Family Spreadsheet"
@@ -902,10 +898,9 @@ export default function SpreadsheetPage() {
               <Link
                 className={styles.rainManButton}
                 href="/march-madness"
-                title="Open the current tournament."
               >
                 <Trophy size={14} aria-hidden="true" />
-                Current Tournament
+                Back to current
               </Link>
             ) : (
               <button

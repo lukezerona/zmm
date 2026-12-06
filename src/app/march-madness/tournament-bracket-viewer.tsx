@@ -32,6 +32,7 @@ export function TournamentBracketViewer({
   currentUserId,
   leaderboardRows,
   masterOnly = false,
+  showViewingLabel = true,
 }: {
   model: TournamentModel;
   games: TournamentGame[];
@@ -39,6 +40,7 @@ export function TournamentBracketViewer({
   currentUserId: string;
   leaderboardRows: LeaderboardEntry[];
   masterOnly?: boolean;
+  showViewingLabel?: boolean;
 }) {
   const isMobileTournamentViewport = useMobileTournamentViewport();
   const orderedBrackets = useMemo(() => {
@@ -121,7 +123,7 @@ export function TournamentBracketViewer({
     <div className={styles.bracketViewer}>
       <div className={styles.bracketViewerToolbar}>
         <div>
-          <span>Viewing bracket</span>
+          {showViewingLabel && <span>Viewing bracket</span>}
           <strong>{selectedBracketName}</strong>
         </div>
         <div className={styles.bracketViewerControls}>

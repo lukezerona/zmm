@@ -55,3 +55,26 @@
     transform: translateX(var(--name-scroll-offset));
   }
 }
+
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  .viewport[data-clipped][data-auto-scroll-mobile]:not(:hover, :focus-visible) {
+    text-overflow: clip;
+    text-align: start;
+  }
+
+  .viewport[data-clipped][data-auto-scroll-mobile]:not(:hover, :focus-visible) > .text {
+    display: inline-block;
+    width: max-content;
+    animation: revealAndReturn min(5s, calc(var(--name-scroll-duration) * 2)) linear 1s;
+  }
+}
+
+@keyframes revealAndReturn {
+  0%, 100% {
+    transform: translateX(0);
+  }
+
+  55%, 75% {
+    transform: translateX(var(--name-scroll-offset));
+  }
+}

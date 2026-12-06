@@ -22,7 +22,13 @@ function observeWidth(viewport: HTMLElement, measure: () => void) {
   };
 }
 
-export function OverflowName({ text }: { text: string }) {
+export function OverflowName({
+  text,
+  autoScrollOnMobile = false,
+}: {
+  text: string;
+  autoScrollOnMobile?: boolean;
+}) {
   const viewportRef = useRef<HTMLSpanElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
   const [{ distance, compact }, setOverflow] = useState({
@@ -107,6 +113,7 @@ export function OverflowName({ text }: { text: string }) {
       ref={viewportRef}
       className={styles.viewport}
       data-clipped={clipped || undefined}
+      data-auto-scroll-mobile={autoScrollOnMobile || undefined}
       data-overflow-compact={compact || undefined}
       tabIndex={clipped ? 0 : undefined}
       title={clipped && !compact ? text : undefined}

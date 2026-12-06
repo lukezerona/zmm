@@ -415,6 +415,10 @@
   margin-top: 10px;
 }
 
+.historyHero h1 {
+  white-space: nowrap;
+}
+
 .lobbyHero h1 em {
   color: #28b4fb;
   font-style: normal;
@@ -648,10 +652,11 @@
 
 .historyHero {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: 30px;
-  padding: 24px 0 30px;
+  padding: 24px 0 8px;
 }
 
 .historyYearPicker {
@@ -751,7 +756,7 @@
   color: #2dbafa;
 }
 
-.summaryGrid span {
+.summaryGrid > article > span {
   color: #7891a0;
   font-size: 11px;
   font-weight: 750;
@@ -2143,6 +2148,14 @@
     flex-direction: column;
   }
 
+  .historyHero {
+    gap: 12px;
+  }
+
+  .historyHero h1 {
+    font-size: clamp(18px, 8vw, 50px);
+  }
+
   .lobbyHero {
     display: flex;
     padding-top: 46px;
@@ -2158,13 +2171,43 @@
   }
 
   .historyYearPicker {
+    min-width: 0;
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .historyYearPicker select {
     width: 100%;
+    min-width: 0;
+    padding-inline: 8px 22px;
+    font-size: clamp(10px, 3vw, 12px);
   }
 
   .historyControls {
     width: 100%;
-    align-items: stretch;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .historyControls > .historyAction {
+    min-height: 45px;
+    grid-column: 1 / -1;
+    gap: 5px;
+    padding-inline: 5px;
+    font-size: clamp(10px, 3vw, 12px);
+    white-space: nowrap;
+  }
+
+  .historyControls > .historyAction:first-child:not(:only-child) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .historyControls > .historyAction > svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
   }
 
   .summaryGrid {
@@ -2333,24 +2376,36 @@
 
   .page > .historySummary {
     display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
   }
 
-  .page > .historySummary article {
-    grid-template-columns: 22px minmax(0, 1fr);
-    grid-template-rows: auto auto;
-    align-content: center;
-    gap: 5px 6px;
-    padding: 13px 11px;
+  .page > .historySummary > article {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    justify-items: center;
+    gap: 4px;
+    padding: 7px 4px;
   }
 
-  .page > .historySummary article strong {
-    grid-column: 1 / -1;
+  /* Hide the captions visually; keep them available to screen readers. */
+  .page > .historySummary > article > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .page > .historySummary > article > strong {
     width: 100%;
-    overflow: visible;
-    line-height: 1.2;
+    font-size: clamp(11px, 3.2vw, 14px);
+    line-height: 1.15;
     text-align: center;
-    text-overflow: clip;
-    white-space: normal;
+    white-space: nowrap;
   }
 
   .tournamentWorkspace {
@@ -3047,12 +3102,7 @@
     grid-template-columns: 1fr;
   }
 
-  .page > .historySummary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .lobbyHero h1,
-  .historyHero h1 {
+  .lobbyHero h1 {
     font-size: clamp(36px, 11vw, 52px);
   }
 

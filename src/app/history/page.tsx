@@ -25,6 +25,7 @@ import {
 import { buildTournamentModel, sanitizePicks } from "../bracket/bracket-utils";
 import { AccountMenu } from "../march-madness/account-menu";
 import { Leaderboard } from "../march-madness/leaderboard";
+import { OverflowName } from "../march-madness/overflow-name";
 import { TournamentBracketViewer } from "../march-madness/tournament-bracket-viewer";
 import {
   PoolBracket,
@@ -437,14 +438,8 @@ export default function HistoryPage() {
         <div className={styles.historyControls}>
           <Link className={styles.historyAction} href="/march-madness">
             <House size={17} aria-hidden="true" />
-            Current tournament
+            Back to current
           </Link>
-          {createBracketAvailable && (
-            <Link className={styles.historyAction} href="/bracket">
-              <ArrowLeft size={17} aria-hidden="true" />
-              Back to create bracket
-            </Link>
-          )}
           {historyYears.length > 0 && (
             <label className={styles.historyYearPicker}>
               <span>Season</span>
@@ -462,6 +457,12 @@ export default function HistoryPage() {
                 ))}
               </select>
             </label>
+          )}
+          {createBracketAvailable && (
+            <Link className={styles.historyAction} href="/bracket">
+              <ArrowLeft size={17} aria-hidden="true" />
+              Back to create bracket
+            </Link>
           )}
         </div>
       </section>
@@ -491,7 +492,9 @@ export default function HistoryPage() {
             <article>
               <Trophy size={19} />
               <span>National champion</span>
-              <strong>{champion}</strong>
+              <strong>
+                <OverflowName text={champion} autoScrollOnMobile />
+              </strong>
             </article>
             <article>
               <CalendarDays size={19} />
@@ -506,7 +509,12 @@ export default function HistoryPage() {
             <article>
               <Trophy size={19} />
               <span>Pool winner</span>
-              <strong>{leaderboard.rows[0]?.displayName ?? "—"}</strong>
+              <strong>
+                <OverflowName
+                  text={leaderboard.rows[0]?.displayName ?? "—"}
+                  autoScrollOnMobile
+                />
+              </strong>
             </article>
           </section>
 
@@ -526,6 +534,7 @@ export default function HistoryPage() {
                 brackets={brackets}
                 currentUserId={userId}
                 leaderboardRows={leaderboard.rows}
+                showViewingLabel={false}
               />
             </div>
             <aside className={styles.leaderboardPane}>
