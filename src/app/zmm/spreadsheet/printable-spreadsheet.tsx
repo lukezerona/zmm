@@ -387,7 +387,7 @@ export function PrintableSpreadsheet({
           <footer className={styles.footer}>
             <span>✓ Correct · ✕ Incorrect · ◇ Rain Man projection</span>
             <span>Printed {printedAt}</span>
-            <span>zmm-eta.vercel.app</span>
+            <span>zeronagames.vercel.app</span>
           </footer>
         </section>
       ))}

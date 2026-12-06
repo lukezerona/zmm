@@ -1,6 +1,6 @@
 const BREVO_EMAIL_URL = "https://api.brevo.com/v3/smtp/email";
 const DEFAULT_SENDER = "luke.zerona@11697146.brevosend.com";
-const DEFAULT_LOGO_URL = "https://zmm-eta.vercel.app/zmm-logo.png";
+const DEFAULT_LOGO_URL = "https://zeronagames.vercel.app/zmm-logo.png";
 
 export type CommunicationConfig = {
   commissioner_email: string;

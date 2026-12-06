@@ -156,7 +156,7 @@ export function PrintableLeaderboard({
             10%
           </span>
           {hasPaymentDue && <span>* Payment due</span>}
-          <span>zmm-eta.vercel.app</span>
+          <span>zeronagames.vercel.app</span>
         </footer>
       </article>
     </div>,

@@ -20,7 +20,7 @@ Open each HTML file, copy its complete contents, and paste it into the template'
 The templates load the existing logo from the stable public production URL:
 
 ```text
-https://zmm-eta.vercel.app/zmm-logo.png
+https://zeronagames.vercel.app/zmm-logo.png
 ```
 
 Using an absolute public URL keeps the logo working when the development project's **Site URL** is `localhost`. If the production domain changes, update this URL in all four templates.

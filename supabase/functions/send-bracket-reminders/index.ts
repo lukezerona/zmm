@@ -2,7 +2,7 @@ import "@supabase/functions-js/edge-runtime.d.ts";
 import { withSupabase } from "@supabase/server";
 
 const BREVO_EMAIL_URL = "https://api.brevo.com/v3/smtp/email";
-const DEFAULT_APP_URL = "https://zmm-eta.vercel.app";
+const DEFAULT_APP_URL = "https://zeronagames.vercel.app";
 const DEFAULT_LOGO_URL = `${DEFAULT_APP_URL}/zmm-logo.png`;
 const DEFAULT_SENDER = "luke.zerona@11697146.brevosend.com";
 const DEFAULT_REPLY_TO = "luke.zerona@gmail.com";
