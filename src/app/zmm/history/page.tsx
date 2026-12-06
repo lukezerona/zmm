@@ -1,6 +1,7 @@
 "use client";
 
-import Image from "next/image";
+import { ZmmHeaderBrand } from "@/components/game-branding";
+import { getMarchMadnessHistoryPath, getMarchMadnessSpreadsheetPath, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -21,21 +22,21 @@ import {
   PickMap,
   TournamentModel,
   TournamentRegionPairingRow,
-} from "../bracket/bracket-types";
-import { buildTournamentModel, sanitizePicks } from "../bracket/bracket-utils";
-import { AccountMenu } from "../march-madness/account-menu";
-import { Leaderboard } from "../march-madness/leaderboard";
-import { OverflowName } from "../march-madness/overflow-name";
-import { TournamentBracketViewer } from "../march-madness/tournament-bracket-viewer";
+} from "../../bracket/bracket-types";
+import { buildTournamentModel, sanitizePicks } from "../../bracket/bracket-utils";
+import { AccountMenu } from "../account-menu";
+import { Leaderboard } from "../leaderboard";
+import { OverflowName } from "../overflow-name";
+import { TournamentBracketViewer } from "../tournament-bracket-viewer";
 import {
   PoolBracket,
   PoolProfile,
   TournamentGame,
-} from "../march-madness/tournament-types";
-import { buildLeaderboard } from "../march-madness/tournament-utils";
-import { useMobileTournamentViewport } from "../march-madness/use-mobile-tournament-viewport";
-import { TournamentViewSwitcher } from "../march-madness/view-switcher";
-import styles from "../march-madness/march-madness.module.css";
+} from "../tournament-types";
+import { buildLeaderboard } from "../tournament-utils";
+import { useMobileTournamentViewport } from "../use-mobile-tournament-viewport";
+import { TournamentViewSwitcher } from "../view-switcher";
+import styles from "../march-madness.module.css";
 
 const ESPN_GAME_SELECT =
   "espn_event_id, region, round_code, round_number, starts_at, broadcast, status_state, status_description, status_detail, completed, period, clock, home_team_id, home_team_name, home_team_seed, home_score, home_winner, away_team_id, away_team_name, away_team_seed, away_score, away_winner";
@@ -303,7 +304,7 @@ export default function HistoryPage() {
     setLoadingSeason(true);
     const loaded = await loadSeason(year);
     if (loaded) {
-      router.replace(`/history?season=${year}`, { scroll: false });
+      router.replace(getMarchMadnessHistoryPath(year), { scroll: false });
     }
     if (mountedRef.current) setLoadingSeason(false);
   }
@@ -346,29 +347,17 @@ export default function HistoryPage() {
     );
   }
 
+  const historyHref = getMarchMadnessHistoryPath(selectedYear);
+
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <Link href="/march-madness" aria-label="Zerona March Madness home">
-          <Image
-            src="/zmm-logo.png"
-            alt="Zerona March Madness"
-            width={855}
-            height={483}
-            priority
-          />
-        </Link>
+        <ZmmHeaderBrand className={styles.headerBrand} />
         <TournamentViewSwitcher
           activeView="brackets"
           spreadsheetAvailable={selectedYear !== null}
-          bracketsHref={
-            selectedYear === null ? "/history" : `/history?season=${selectedYear}`
-          }
-          spreadsheetHref={
-            selectedYear === null
-              ? "/spreadsheet"
-              : `/spreadsheet?season=${selectedYear}`
-          }
+          bracketsHref={historyHref}
+          spreadsheetHref={getMarchMadnessSpreadsheetPath(selectedYear)}
         />
         <div className={styles.headerUserActions}>
           {isCommissioner && (
@@ -376,12 +365,7 @@ export default function HistoryPage() {
               className={styles.headerCommissionerButton}
               href={{
                 pathname: "/commissioner",
-                query: {
-                  returnTo:
-                    selectedYear === null
-                      ? "/history"
-                      : `/history?season=${selectedYear}`,
-                },
+                query: { returnTo: historyHref },
               }}
             >
               <ShieldCheck size={16} aria-hidden="true" />
@@ -391,11 +375,7 @@ export default function HistoryPage() {
           <AccountMenu
             profile={profile}
             isCommissioner={isCommissioner}
-            commissionerReturnTo={
-              selectedYear === null
-                ? "/history"
-                : `/history?season=${selectedYear}`
-            }
+            commissionerReturnTo={historyHref}
             commissionerShortcutVisible
             historyShortcutVisible={false}
             onSignOut={signOut}
@@ -436,7 +416,7 @@ export default function HistoryPage() {
       <section className={styles.historyHero} id="top">
         <h1>Tournament history</h1>
         <div className={styles.historyControls}>
-          <Link className={styles.historyAction} href="/march-madness">
+          <Link className={styles.historyAction} href={MARCH_MADNESS_PATH}>
             <House size={17} aria-hidden="true" />
             Back to current
           </Link>

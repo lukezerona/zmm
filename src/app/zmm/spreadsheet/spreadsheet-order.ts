@@ -2,12 +2,12 @@ import {
   Region,
   REGIONS,
   TournamentModel,
-} from "../bracket/bracket-types";
-import { TournamentGame } from "../march-madness/tournament-types";
+} from "../../bracket/bracket-types";
+import { TournamentGame } from "../tournament-types";
 import {
   buildMasterGameIndex,
   ROUND_POINTS,
-} from "../march-madness/tournament-utils";
+} from "../tournament-utils";
 
 const REGION_LABELS: Record<Region, string> = {
   east: "East",

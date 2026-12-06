@@ -1,6 +1,7 @@
 "use client";
 
-import Image from "next/image";
+import { ZmmHeaderBrand } from "@/components/game-branding";
+import { MARCH_MADNESS_HISTORY_PATH, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -27,7 +28,7 @@ import {
   getTournamentLifecycle,
 } from "@/lib/tournament-lifecycle";
 import { getTournamentStartingPath } from "@/lib/tournament-preference";
-import { AccountMenu } from "../march-madness/account-menu";
+import { AccountMenu } from "../zmm/account-menu";
 import { BracketBoard } from "./bracket-board";
 import {
   PrintBracketDialog,
@@ -751,18 +752,22 @@ export default function BracketPage() {
     router.push("/commissioner?returnTo=%2Fbracket");
   }
 
-  function openTournamentCentral() {
+  function canOpenTournamentCentral() {
     if (
       dirty &&
       !window.confirm(
         "This bracket has unsaved changes. Open Tournament Central and discard them?",
       )
     ) {
-      return;
+      return false;
     }
 
     allowUnsavedExitRef.current = true;
-    router.push("/march-madness");
+    return true;
+  }
+
+  function openTournamentCentral() {
+    if (canOpenTournamentCentral()) router.push(MARCH_MADNESS_PATH);
   }
 
   function openHistory() {
@@ -776,7 +781,7 @@ export default function BracketPage() {
     }
 
     allowUnsavedExitRef.current = true;
-    router.push("/history");
+    router.push(MARCH_MADNESS_HISTORY_PATH);
   }
 
   if (loading) {
@@ -804,12 +809,9 @@ export default function BracketPage() {
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <Image
-          src="/zmm-logo.png"
-          alt="Zerona March Madness"
-          width={855}
-          height={483}
-          priority
+        <ZmmHeaderBrand
+          className={styles.headerBrand}
+          canNavigateHome={canOpenTournamentCentral}
         />
         <div className={styles.headerActions}>
           {isCommissioner && (
@@ -833,6 +835,8 @@ export default function BracketPage() {
             <LayoutDashboard size={17} aria-hidden="true" />
             <span>Tournament Central</span>
           </button>
+        </div>
+        <div className={styles.headerAccount}>
           <AccountMenu
             profile={{ user_id: userId, username }}
             onOpenHistory={openHistory}

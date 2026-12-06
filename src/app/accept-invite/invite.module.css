@@ -21,10 +21,8 @@
   box-shadow: 0 30px 100px rgba(0, 0, 0, .58);
 }
 
-.card > img {
-  display: block;
-  width: 165px;
-  height: auto;
+.wordmark {
+  --wordmark-size: 2rem;
   margin: 0 auto 30px;
 }
 

@@ -11,13 +11,19 @@
   padding-bottom: 70px;
 }
 
+.page,
+.header {
+  --tournament-header-height: 76px;
+}
+
 .header {
   position: sticky;
   z-index: 40;
   top: 0;
-  height: 76px;
+  height: var(--tournament-header-height);
   display: grid;
-  grid-template-columns: minmax(130px, 1fr) auto minmax(130px, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) minmax(130px, auto);
+  grid-template-areas: "brand views account";
   align-items: center;
   gap: 20px;
   padding: 0 max(20px, 4vw);
@@ -26,12 +32,13 @@
   backdrop-filter: blur(18px);
 }
 
-.header img {
-  width: 108px;
-  height: auto;
+.headerBrand {
+  grid-area: brand;
+  justify-self: start;
 }
 
 .viewSwitcher {
+  grid-area: views;
   justify-self: center;
   display: inline-flex;
   gap: 3px;
@@ -106,7 +113,7 @@
 }
 
 .headerUserActions {
-  grid-column: 3;
+  grid-area: account;
   justify-self: end;
   display: flex;
   align-items: center;
@@ -616,7 +623,7 @@
 
 .privacyPanel {
   position: sticky;
-  top: 94px;
+  top: calc(var(--tournament-header-height) + 18px);
   padding: 25px;
 }
 
@@ -919,7 +926,7 @@
 
 .section {
   padding-top: 74px;
-  scroll-margin-top: 72px;
+  scroll-margin-top: var(--tournament-header-height);
 }
 
 .tournamentWorkspace {
@@ -944,13 +951,13 @@
 .bracketPane,
 .leaderboardPane {
   min-width: 0;
-  scroll-margin-top: 92px;
+  scroll-margin-top: calc(var(--tournament-header-height) + 16px);
 }
 
 .leaderboardPane {
   position: sticky;
-  top: 94px;
-  max-height: calc(100vh - 112px);
+  top: calc(var(--tournament-header-height) + 18px);
+  max-height: calc(100vh - var(--tournament-header-height) - 36px);
   overflow-y: auto;
   overflow-x: hidden;
   padding: 10px;
@@ -2069,29 +2076,35 @@
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 980px) {
   .header {
-    height: 68px;
-    grid-template-columns: 72px minmax(0, 1fr) 100px;
-    gap: 8px;
-    padding-inline: 13px;
+    column-gap: 12px;
+  }
+}
+
+@media (max-width: 760px) {
+  .page,
+  .header {
+    --tournament-header-height: 60px;
   }
 
-  .header img {
-    width: 72px;
+  .header {
+    grid-template-columns: auto minmax(0, 1fr) 100px;
+    column-gap: 5px;
+    padding-inline: 8px;
   }
 
   .viewSwitcher {
     gap: 2px;
-    padding: 3px;
+    padding: 2px;
   }
 
   .viewSwitcher > a,
   .viewSwitcher > .disabledView {
     min-width: 0;
-    flex: 1 1 0;
+    flex: 1 1 auto;
     height: 32px;
-    padding-inline: 6px;
+    padding-inline: 3px;
     font-size: 9px;
   }
 
@@ -2326,7 +2339,7 @@
   .mobileTournamentTabs {
     position: sticky;
     z-index: 39;
-    top: 68px;
+    top: var(--tournament-header-height);
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
@@ -3064,6 +3077,20 @@
     cursor: pointer;
   }
 
+}
+
+@media (max-width: 359px) {
+  .page,
+  .header {
+    --tournament-header-height: 100px;
+  }
+
+  .header {
+    grid-template-columns: minmax(0, 1fr) 100px;
+    grid-template-rows: 52px 40px;
+    grid-template-areas: "brand account" "views views";
+    row-gap: 0;
+  }
 }
 
 @media (max-width: 480px) {

@@ -25,7 +25,7 @@ const {
   buildActualResults,
   buildLeaderboard,
   buildMasterGameIndex,
-} = require("../src/app/march-madness/tournament-utils.ts");
+} = require("../src/app/zmm/tournament-utils.ts");
 
 const DEV_PROJECT_REF = "jhxnabvgaxyuyskakdto";
 const SEASON_YEAR = 2026;

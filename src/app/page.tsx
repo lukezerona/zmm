@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Eye, EyeOff, LoaderCircle, LockKeyhole, UserRound, X } from "lucide-react";
+import { GamesWordmark } from "@/components/game-branding";
 import { RETURN_TO_SIGN_IN_SESSION_KEY } from "@/lib/auth-navigation";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import {
@@ -169,8 +169,8 @@ export default function LoginPage() {
 
   if (checkingSession && isSupabaseConfigured) {
     return (
-      <main className={styles.sessionCheck} aria-label="Loading Zerona March Madness">
-        <Image src="/zmm-logo.png" alt="Zerona March Madness" width={855} height={483} priority />
+      <main className={styles.sessionCheck} aria-label="Loading Zerona Games">
+        <GamesWordmark className={styles.loadingWordmark} />
       </main>
     );
   }
@@ -179,9 +179,9 @@ export default function LoginPage() {
     <main className={styles.page}>
       <div className={styles.ambientOne} />
       <div className={styles.ambientTwo} />
-      <section className={`${styles.shell} ${revealed ? styles.revealed : ""}`} aria-label={revealed ? "ZMM sign in" : "Zerona March Madness"}>
+      <section className={`${styles.shell} ${revealed ? styles.revealed : ""}`} aria-label={revealed ? "Zerona Games sign in" : "Zerona Games"}>
         <div className={styles.brandPanel}>
-          <Image className={styles.logo} src="/zmm-logo.png" alt="ZMM — Zerona March Madness" width={855} height={483} priority />
+          <GamesWordmark />
         </div>
 
         <div className={styles.formPanel} aria-hidden={!revealed}>

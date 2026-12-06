@@ -28,6 +28,7 @@ import {
   WalletCards,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { resolveCommissionerReturnDestination } from "@/lib/tournament-navigation";
 import styles from "./commissioner.module.css";
 
 type CommissionerBracket = {
@@ -83,32 +84,12 @@ type TournamentLaunchStatus = {
   familyPreview: LaunchEmailPreview | null;
 };
 
-type ReturnDestination = {
-  href: string;
-  label: string;
-};
-
-const DEFAULT_RETURN_DESTINATION: ReturnDestination = {
-  href: "/march-madness",
-  label: "Brackets",
-};
-
-const RETURN_DESTINATIONS: Record<string, ReturnDestination> = {
-  "/march-madness": DEFAULT_RETURN_DESTINATION,
-  "/spreadsheet": { href: "/spreadsheet", label: "Spreadsheet" },
-  "/bracket": { href: "/bracket", label: "Create bracket" },
-  "/history": { href: "/history", label: "History" },
-};
-
 function subscribeToReturnDestination() {
   return () => undefined;
 }
 
-function getReturnDestination() {
-  const returnTo = new URLSearchParams(window.location.search).get("returnTo");
-  return returnTo
-    ? (RETURN_DESTINATIONS[returnTo] ?? DEFAULT_RETURN_DESTINATION)
-    : DEFAULT_RETURN_DESTINATION;
+function getReturnTo() {
+  return new URLSearchParams(window.location.search).get("returnTo");
 }
 
 function draftFromBracket(bracket: CommissionerBracket): PaymentDraft {
@@ -147,11 +128,12 @@ export default function CommissionerPage() {
   const [launchSending, setLaunchSending] = useState(false);
   const [launchMessage, setLaunchMessage] = useState("");
   const [showLaunchPreview, setShowLaunchPreview] = useState(false);
-  const returnDestination = useSyncExternalStore(
+  const returnTo = useSyncExternalStore(
     subscribeToReturnDestination,
-    getReturnDestination,
-    () => DEFAULT_RETURN_DESTINATION,
+    getReturnTo,
+    () => null,
   );
+  const returnDestination = resolveCommissionerReturnDestination(returnTo);
 
   const accessToken = useCallback(async () => {
     const client = supabase;

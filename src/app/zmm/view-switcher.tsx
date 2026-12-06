@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { MARCH_MADNESS_PATH, MARCH_MADNESS_SPREADSHEET_PATH } from "@/lib/tournament-navigation";
 import styles from "./march-madness.module.css";
 
 export function TournamentViewSwitcher({
   activeView,
   spreadsheetAvailable = true,
-  bracketsHref = "/march-madness",
-  spreadsheetHref = "/spreadsheet",
+  bracketsHref = MARCH_MADNESS_PATH,
+  spreadsheetHref = MARCH_MADNESS_SPREADSHEET_PATH,
 }: {
   activeView: "brackets" | "spreadsheet" | null;
   spreadsheetAvailable?: boolean;

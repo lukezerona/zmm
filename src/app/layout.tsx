@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "ZMM | Zerona March Madness",
-  description: "The Zerona family March Madness bracket challenge.",
+  title: {
+    default: "Zerona Games",
+    template: "%s | Zerona Games",
+  },
+  description: "The home for the Zerona family's games and tournaments.",
   icons: {
-    icon: "/zmm-logo.png",
-    shortcut: "/zmm-logo.png",
-    apple: "/zmm-logo.png",
+    icon: "/zerona-games-icon.svg",
   },
 };
 

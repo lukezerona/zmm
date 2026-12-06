@@ -1,6 +1,7 @@
 "use client";
 
-import Image from "next/image";
+import { ZmmHeaderBrand } from "@/components/game-branding";
+import { MARCH_MADNESS_HISTORY_PATH, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -806,15 +807,7 @@ export default function MarchMadnessPage() {
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <Link href="/march-madness" aria-label="Zerona March Madness home">
-          <Image
-            src="/zmm-logo.png"
-            alt="Zerona March Madness"
-            width={855}
-            height={483}
-            priority
-          />
-        </Link>
+        <ZmmHeaderBrand className={styles.headerBrand} />
         <TournamentViewSwitcher
           activeView="brackets"
           spreadsheetAvailable={!preTournamentMode}
@@ -825,7 +818,7 @@ export default function MarchMadnessPage() {
               className={styles.headerCommissionerButton}
               href={{
                 pathname: "/commissioner",
-                query: { returnTo: "/march-madness" },
+                query: { returnTo: MARCH_MADNESS_PATH },
               }}
             >
               <ShieldCheck size={16} aria-hidden="true" />
@@ -835,7 +828,7 @@ export default function MarchMadnessPage() {
           <AccountMenu
             profile={profile}
             isCommissioner={isCommissioner}
-            commissionerReturnTo="/march-madness"
+            commissionerReturnTo={MARCH_MADNESS_PATH}
             commissionerShortcutVisible
             onSignOut={signOut}
           />
@@ -870,7 +863,7 @@ export default function MarchMadnessPage() {
               {label}
             </button>
           ))}
-          <Link href="/history">History</Link>
+          <Link href={MARCH_MADNESS_HISTORY_PATH}>History</Link>
         </nav>
       )}
 
@@ -887,7 +880,7 @@ export default function MarchMadnessPage() {
               Back to create bracket
             </Link>
           )}
-          <Link className={styles.historyAction} href="/history">
+          <Link className={styles.historyAction} href={MARCH_MADNESS_HISTORY_PATH}>
             <History size={17} aria-hidden="true" />
             Previous years
           </Link>

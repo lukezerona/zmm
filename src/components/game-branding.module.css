@@ -1,0 +1,140 @@
+.wordmark {
+  display: block;
+  color: #f5f8fa;
+  font-size: var(--wordmark-size, clamp(2rem, 6vw, 3.5rem));
+  font-weight: 900;
+  letter-spacing: -.055em;
+  line-height: .96;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.wordmark > span {
+  display: block;
+  margin-top: .12em;
+  color: #45bdff;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 9px;
+}
+
+.brand:has(.trigger[aria-expanded="true"]) {
+  outline: 1px solid #3b87ad;
+  outline-offset: 2px;
+  background: #0a1e2a;
+}
+
+.brand img {
+  display: block;
+  width: 108px;
+  height: auto;
+}
+
+.switcher {
+  position: relative;
+  min-width: 0;
+}
+
+.trigger {
+  width: 38px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: #73c9ee;
+  background: transparent;
+  cursor: pointer;
+}
+
+.trigger:hover {
+  border-color: #34759b;
+  color: #edf8ff;
+  background: #102737;
+}
+
+.trigger[aria-expanded="true"] {
+  border-color: transparent;
+  color: #edf8ff;
+  background: #102737;
+}
+
+.trigger:focus-visible {
+  outline: 2px solid #55bce9;
+  outline-offset: -2px;
+}
+
+.trigger[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.panel {
+  position: absolute;
+  z-index: 65;
+  top: calc(100% + 8px);
+  inset-inline-start: 0;
+  inline-size: max-content;
+  max-inline-size: min(18rem, 70vw);
+  padding: 5px;
+  border: 1px solid #24536b;
+  border-radius: 11px;
+  background: #07151e;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.42);
+}
+
+.options {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: #cbe0ed;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.option:is(a):hover,
+.activeGame {
+  color: #edf8ff;
+  border-color: #285875;
+  background: #10334a;
+}
+
+.option:disabled {
+  color: #7891a2;
+  cursor: not-allowed;
+}
+
+@media (max-width: 760px) {
+  .brand img {
+    width: 62px;
+  }
+}
+
+@media print {
+  .switcher { display: none !important; }
+}

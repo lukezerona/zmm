@@ -30,21 +30,27 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  column-gap: 12px;
   padding: 0 max(20px, 4vw);
   border-bottom: 1px solid rgba(87, 169, 218, 0.16);
   background: rgba(4, 11, 17, 0.92);
   backdrop-filter: blur(18px);
 }
 
-.header img {
-  width: 108px;
-  height: auto;
+.headerBrand {
+  grid-area: brand;
+  margin-right: auto;
 }
 
 .headerActions {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.headerAccount {
+  grid-area: account;
+  justify-self: end;
 }
 
 .tournamentCentralButton {
@@ -979,13 +985,31 @@
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 860px) {
   .header {
-    height: 68px;
+    height: auto;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "brand actions account";
+    row-gap: 4px;
+    padding-block: 4px 8px;
   }
 
-  .header img {
-    width: 92px;
+  .headerActions {
+    grid-area: actions;
+    justify-self: end;
+  }
+}
+
+@media (max-width: 760px) {
+  .header {
+    grid-template-columns: minmax(0, 1fr) 100px;
+    grid-template-areas: "brand account" "actions actions";
+    padding-inline: 10px;
+  }
+
+  .headerActions {
+    justify-self: center;
   }
 
   .bracketToolbar {

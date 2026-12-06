@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { MARCH_MADNESS_HISTORY_PATH } from "@/lib/tournament-navigation";
 import {
   CheckCircle2,
   Clock3,
@@ -99,7 +100,7 @@ export function TournamentLobby({
               Create or edit brackets
             </Link>
           )}
-          <Link className={styles.secondaryLobbyAction} href="/history">
+          <Link className={styles.secondaryLobbyAction} href={MARCH_MADNESS_HISTORY_PATH}>
             <History size={18} aria-hidden="true" />
             Previous tournaments
           </Link>
@@ -185,7 +186,7 @@ export function TournamentLobby({
             This lobby shares participant names only. Picks, champions, and
             tiebreakers remain protected in the database until entries lock.
           </p>
-          <Link href="/history">
+          <Link href={MARCH_MADNESS_HISTORY_PATH}>
             <History size={16} aria-hidden="true" />
             Explore tournament history
           </Link>

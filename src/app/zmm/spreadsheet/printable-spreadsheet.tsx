@@ -5,12 +5,12 @@ import { createPortal } from "react-dom";
 import {
   BracketEntry,
   PickMap,
-} from "../bracket/bracket-types";
+} from "../../bracket/bracket-types";
 import {
   LeaderboardEntry,
   PoolBracket,
   TournamentGame,
-} from "../march-madness/tournament-types";
+} from "../tournament-types";
 import { PickColumn, PickGroup } from "./spreadsheet-order";
 import styles from "./printable-spreadsheet.module.css";
 

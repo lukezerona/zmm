@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { MARCH_MADNESS_HISTORY_PATH, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
 import { ChevronDown, History, LogOut, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -14,7 +15,7 @@ import styles from "./march-madness.module.css";
 export function AccountMenu({
   profile,
   isCommissioner,
-  commissionerReturnTo = "/march-madness",
+  commissionerReturnTo = MARCH_MADNESS_PATH,
   commissionerShortcutVisible = false,
   historyShortcutVisible = true,
   onOpenHistory,
@@ -121,7 +122,7 @@ export function AccountMenu({
           {historyShortcutVisible && (
             <Link
               className={styles.accountHistoryLink}
-              href="/history"
+              href={MARCH_MADNESS_HISTORY_PATH}
               onClick={(event) => {
                 setOpen(false);
                 if (!onOpenHistory) return;

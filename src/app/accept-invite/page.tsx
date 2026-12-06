@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -10,8 +9,11 @@ import {
   LockKeyhole,
   UserRound,
 } from "lucide-react";
+import { GamesWordmark } from "@/components/game-branding";
 import { RETURN_TO_SIGN_IN_SESSION_KEY } from "@/lib/auth-navigation";
 import { supabase } from "@/lib/supabase";
+import { getTournamentLifecycle, tournamentDestination } from "@/lib/tournament-lifecycle";
+import { MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
 import styles from "./invite.module.css";
 
 const usernamePattern = /^[a-z0-9][a-z0-9_.-]{2,23}$/;
@@ -56,7 +58,7 @@ export default function AcceptInvitePage() {
       }
 
       if (profile) {
-        router.replace("/march-madness");
+        router.replace(MARCH_MADNESS_PATH);
         return;
       }
 
@@ -70,6 +72,19 @@ export default function AcceptInvitePage() {
   function returnToSignIn() {
     window.sessionStorage.setItem(RETURN_TO_SIGN_IN_SESSION_KEY, "true");
     router.replace("/");
+  }
+
+  async function continueToMarchMadness() {
+    if (supabase) {
+      try {
+        const lifecycle = await getTournamentLifecycle(supabase);
+        router.replace(tournamentDestination(lifecycle));
+        return;
+      } catch {
+        // Account setup has succeeded even if the tournament status is unavailable.
+      }
+    }
+    router.replace(MARCH_MADNESS_PATH);
   }
 
   async function createAccount(event: FormEvent<HTMLFormElement>) {
@@ -145,13 +160,7 @@ export default function AcceptInvitePage() {
           </button>
         )}
 
-        <Image
-          src="/zmm-logo.png"
-          alt="Zerona March Madness"
-          width={855}
-          height={483}
-          priority
-        />
+        <GamesWordmark className={styles.wordmark} />
 
         {checking ? (
           <div className={styles.checking}>
@@ -171,9 +180,9 @@ export default function AcceptInvitePage() {
           <div className={styles.complete}>
             <CheckCircle2 size={46} />
             <h1>You’re on the roster</h1>
-            <p>Your ZMM account is ready. Sign in next time with the username <strong>{username.trim().toLowerCase()}</strong>.</p>
-            <button type="button" onClick={() => router.replace("/bracket")}>
-              Create your bracket
+            <p>Your Zerona Games account is ready. Sign in next time with the username <strong>{username.trim().toLowerCase()}</strong>.</p>
+            <button type="button" onClick={continueToMarchMadness}>
+              Continue to March Madness
             </button>
           </div>
         ) : (

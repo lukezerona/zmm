@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, LoaderCircle, LockKeyhole } from "lucide-react";
+import { GamesWordmark } from "@/components/game-branding";
 import { supabase } from "@/lib/supabase";
 import styles from "./reset.module.css";
 
@@ -39,9 +39,9 @@ export default function ResetPasswordPage() {
   return (
     <main className={styles.page}>
       <section className={styles.card}>
-        <Image src="/zmm-logo.png" alt="ZMM" width={855} height={483} priority />
+        <GamesWordmark className={styles.wordmark} />
         {complete ? (
-          <div className={styles.complete}><CheckCircle2 size={44} /><h1>Password updated</h1><p>You’re all set. Return to ZMM and sign in with your new password.</p><button type="button" onClick={() => router.push("/")}>Return to sign in</button></div>
+          <div className={styles.complete}><CheckCircle2 size={44} /><h1>Password updated</h1><p>You’re all set. Return to Zerona Games and sign in with your new password.</p><button type="button" onClick={() => router.push("/")}>Return to sign in</button></div>
         ) : (
           <><div className={styles.icon}><LockKeyhole size={24} /></div><h1>Choose a new password</h1><p>Make it something memorable and at least 6 characters long.</p><form onSubmit={updatePassword}><label htmlFor="password">New password</label><input id="password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} required /><label htmlFor="confirm">Confirm password</label><input id="confirm" type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} minLength={6} required />{message && <span className={styles.message}>{message}</span>}<button type="submit" disabled={!ready || loading}>{loading ? <><LoaderCircle size={17} /> Updating…</> : "Update password"}</button></form></>
         )}

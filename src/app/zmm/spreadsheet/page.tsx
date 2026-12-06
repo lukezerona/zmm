@@ -1,9 +1,10 @@
 "use client";
 
-import Image from "next/image";
+import { ZmmHeaderBrand } from "@/components/game-branding";
+import { getMarchMadnessHistoryPath, getMarchMadnessSpreadsheetPath, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   CloudRain,
   Crown,
@@ -27,19 +28,19 @@ import {
   REGIONS,
   TournamentModel,
   TournamentRegionPairingRow,
-} from "../bracket/bracket-types";
+} from "../../bracket/bracket-types";
 import {
   buildTournamentModel,
   deriveBracket,
   sanitizePicks,
-} from "../bracket/bracket-utils";
-import { AccountMenu } from "../march-madness/account-menu";
-import headerStyles from "../march-madness/march-madness.module.css";
+} from "../../bracket/bracket-utils";
+import { AccountMenu } from "../account-menu";
+import headerStyles from "../march-madness.module.css";
 import {
   PoolBracket,
   PoolProfile,
   TournamentGame,
-} from "../march-madness/tournament-types";
+} from "../tournament-types";
 import {
   buildActualResults,
   buildLeaderboard,
@@ -47,12 +48,12 @@ import {
   buildProjectedLeaderboard,
   buildProjectedPicks,
   ROUND_POINTS,
-} from "../march-madness/tournament-utils";
+} from "../tournament-utils";
 import {
   buildMasterTeamOrder,
   MasterGameCard,
-} from "../march-madness/tournament-bracket-canvas";
-import { TournamentViewSwitcher } from "../march-madness/view-switcher";
+} from "../tournament-bracket-canvas";
+import { TournamentViewSwitcher } from "../view-switcher";
 import { buildSpreadsheetPickGroups } from "./spreadsheet-order";
 import { PrintableSpreadsheet } from "./printable-spreadsheet";
 import styles from "./spreadsheet.module.css";
@@ -82,14 +83,6 @@ function pickMap(value: unknown): PickMap {
       (entry): entry is [string, string] => typeof entry[1] === "string",
     ),
   );
-}
-
-function requestedHistorySeasonYear() {
-  if (typeof window === "undefined") return null;
-  const value = Number(
-    new URLSearchParams(window.location.search).get("season"),
-  );
-  return Number.isInteger(value) && value > 0 ? value : null;
 }
 
 function entryIndex(model: TournamentModel) {
@@ -125,6 +118,29 @@ function matchupIndex(bracket: DerivedBracket) {
 }
 
 export default function SpreadsheetPage() {
+  return (
+    <Suspense fallback={<SpreadsheetLoading />}>
+      <SpreadsheetRoute />
+    </Suspense>
+  );
+}
+
+function SpreadsheetLoading() {
+  return (
+    <main className={styles.loading}>
+      <LoaderCircle className={styles.spinner} size={30} />
+      <span>Opening the family spreadsheet…</span>
+    </main>
+  );
+}
+
+function SpreadsheetRoute() {
+  const year = Number(useSearchParams().get("season"));
+  const season = Number.isInteger(year) && year > 0 ? year : null;
+  return <Spreadsheet key={season ?? "current"} requestedSeasonYear={season} />;
+}
+
+function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | null }) {
   const router = useRouter();
   const [userId, setUserId] = useState("");
   const [isCommissioner, setIsCommissioner] = useState(false);
@@ -141,6 +157,7 @@ export default function SpreadsheetPage() {
     null,
   );
   const [historyYears, setHistoryYears] = useState<number[]>([]);
+  const [currentSpreadsheetAvailable, setCurrentSpreadsheetAvailable] = useState(false);
   const [rainManEnabled, setRainManEnabled] = useState(false);
   const [rainManSelections, setRainManSelections] = useState<PickMap>({});
   const [rainManSourceId, setRainManSourceId] = useState("");
@@ -151,7 +168,7 @@ export default function SpreadsheetPage() {
   const seasonYearRef = useRef<number | null>(null);
   const historySeasonYearRef = useRef<number | null>(null);
 
-  const loadSpreadsheet = useCallback(async (seasonOverride?: number | null) => {
+  const loadSpreadsheet = useCallback(async () => {
     const client = supabase;
     if (!client) {
       router.replace("/");
@@ -164,10 +181,6 @@ export default function SpreadsheetPage() {
       return false;
     }
 
-    const requestedSeasonYear =
-      seasonOverride === undefined
-        ? requestedHistorySeasonYear()
-        : seasonOverride;
     let activeSeasonYear: number;
 
     if (requestedSeasonYear !== null) {
@@ -234,6 +247,11 @@ export default function SpreadsheetPage() {
       if (mountedRef.current) {
         setHistorySeasonYear(requestedSeasonYear);
         setHistoryYears(archivedYears);
+        setCurrentSpreadsheetAvailable(
+          archiveLifecycle.phase !== "picks_open" &&
+            archiveLifecycle.seasonYear !== null &&
+            archiveLifecycle.fieldReady,
+        );
       }
     } else {
       let lifecycle;
@@ -394,7 +412,7 @@ export default function SpreadsheetPage() {
       }
       return false;
     }
-  }, [router]);
+  }, [requestedSeasonYear, router]);
 
   const refreshGames = useCallback(async () => {
     const client = supabase;
@@ -697,24 +715,6 @@ export default function SpreadsheetPage() {
     });
   }
 
-  async function chooseHistorySeason(year: number) {
-    if (year === historySeasonYear || refreshing) return;
-
-    setRefreshing(true);
-    setRainManEnabled(false);
-    setRainManSelections({});
-    setRainManSourceId("");
-    setRainManTiebreaker("");
-    try {
-      const loaded = await loadSpreadsheet(year);
-      if (loaded) {
-        router.replace(`/spreadsheet?season=${year}`, { scroll: false });
-      }
-    } finally {
-      if (mountedRef.current) setRefreshing(false);
-    }
-  }
-
   function chooseRainManWinner(matchupId: string, entryId: string) {
     if (
       !model ||
@@ -759,12 +759,7 @@ export default function SpreadsheetPage() {
   }
 
   if (loading) {
-    return (
-      <main className={styles.loading}>
-        <LoaderCircle className={styles.spinner} size={30} />
-        <span>Opening the family spreadsheet…</span>
-      </main>
-    );
+    return <SpreadsheetLoading />;
   }
 
   if (error || !profile || !model) {
@@ -787,30 +782,20 @@ export default function SpreadsheetPage() {
     );
   }
 
+  const spreadsheetHref = getMarchMadnessSpreadsheetPath(historySeasonYear);
+
   return (
     <main className={styles.page}>
       <header className={headerStyles.header}>
-        <Link href="/march-madness" aria-label="Zerona March Madness home">
-          <Image
-            src="/zmm-logo.png"
-            alt="Zerona March Madness"
-            width={855}
-            height={483}
-            priority
-          />
-        </Link>
+        <ZmmHeaderBrand className={headerStyles.headerBrand} />
         <TournamentViewSwitcher
           activeView="spreadsheet"
           bracketsHref={
             historySeasonYear === null
-              ? "/march-madness"
-              : `/history?season=${historySeasonYear}`
+              ? MARCH_MADNESS_PATH
+              : getMarchMadnessHistoryPath(historySeasonYear)
           }
-          spreadsheetHref={
-            historySeasonYear === null
-              ? "/spreadsheet"
-              : `/spreadsheet?season=${historySeasonYear}`
-          }
+          spreadsheetHref={spreadsheetHref}
         />
         <div className={headerStyles.headerUserActions}>
           {isCommissioner && (
@@ -818,12 +803,7 @@ export default function SpreadsheetPage() {
               className={headerStyles.headerCommissionerButton}
               href={{
                 pathname: "/commissioner",
-                query: {
-                  returnTo:
-                    historySeasonYear === null
-                      ? "/spreadsheet"
-                      : `/spreadsheet?season=${historySeasonYear}`,
-                },
+                query: { returnTo: spreadsheetHref },
               }}
             >
               <ShieldCheck size={16} aria-hidden="true" />
@@ -833,11 +813,7 @@ export default function SpreadsheetPage() {
           <AccountMenu
             profile={profile}
             isCommissioner={isCommissioner}
-            commissionerReturnTo={
-              historySeasonYear === null
-                ? "/spreadsheet"
-                : `/spreadsheet?season=${historySeasonYear}`
-            }
+            commissionerReturnTo={spreadsheetHref}
             commissionerShortcutVisible
             onSignOut={signOut}
           />
@@ -862,11 +838,32 @@ export default function SpreadsheetPage() {
             {historySeasonYear === null && historyYears.length > 0 && (
               <Link
                 className={styles.archiveButton}
-                href="/history"
+                href={getMarchMadnessSpreadsheetPath(historyYears[0])}
               >
                 <History size={14} aria-hidden="true" />
                 Previous years
               </Link>
+            )}
+            {historySeasonYear !== null && (
+              currentSpreadsheetAvailable ? (
+                <Link
+                  className={styles.rainManButton}
+                  href={getMarchMadnessSpreadsheetPath()}
+                >
+                  <Trophy size={14} aria-hidden="true" />
+                  Back to current
+                </Link>
+              ) : (
+                <button
+                  className={styles.rainManButton}
+                  type="button"
+                  disabled
+                  title="The current spreadsheet is available after entries lock."
+                >
+                  <Trophy size={14} aria-hidden="true" />
+                  Back to current
+                </button>
+              )
             )}
             {historySeasonYear !== null && historyYears.length > 0 && (
               <label className={styles.archiveYearPicker}>
@@ -874,7 +871,10 @@ export default function SpreadsheetPage() {
                 <select
                   value={historySeasonYear}
                   onChange={(event) =>
-                    void chooseHistorySeason(Number(event.target.value))
+                    router.replace(
+                      getMarchMadnessSpreadsheetPath(Number(event.target.value)),
+                      { scroll: false },
+                    )
                   }
                   disabled={refreshing}
                 >
@@ -894,15 +894,7 @@ export default function SpreadsheetPage() {
               <Printer size={14} aria-hidden="true" />
               Print spreadsheet
             </button>
-            {historySeasonYear !== null ? (
-              <Link
-                className={styles.rainManButton}
-                href="/march-madness"
-              >
-                <Trophy size={14} aria-hidden="true" />
-                Back to current
-              </Link>
-            ) : (
+            {historySeasonYear === null && (
               <button
                 className={`${styles.rainManButton} ${
                   rainManActive ? styles.rainManActive : ""

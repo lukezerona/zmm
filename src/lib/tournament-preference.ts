@@ -1,3 +1,5 @@
+import { MARCH_MADNESS_PATH, MARCH_MADNESS_SPREADSHEET_PATH } from "./tournament-navigation";
+
 export type TournamentStartingScreen = "brackets" | "spreadsheet";
 
 const STARTING_SCREEN_KEY = "zmm:starting-screen";
@@ -39,6 +41,6 @@ export function subscribeToTournamentStartingScreen(
 
 export function getTournamentStartingPath() {
   return getTournamentStartingScreen() === "spreadsheet"
-    ? "/spreadsheet"
-    : "/march-madness";
+    ? MARCH_MADNESS_SPREADSHEET_PATH
+    : MARCH_MADNESS_PATH;
 }
