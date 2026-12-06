@@ -2906,48 +2906,10 @@
     text-align: center;
   }
 
-  .mobileTournamentRoundViewport {
-    display: grid;
-    overflow: hidden;
-  }
-
-  .mobileTournamentRoundPanel {
-    min-width: 0;
-    grid-area: 1 / 1;
-  }
-
   .mobileTournamentRegionList {
     display: flex;
     flex-direction: column;
     gap: 15px;
-  }
-
-  .mobileTournamentRegion {
-    overflow: hidden;
-    border: 1px solid rgba(42, 107, 142, 0.32);
-    border-radius: 14px;
-    background: rgba(5, 17, 24, 0.92);
-  }
-
-  .mobileTournamentRegion > header {
-    min-height: 48px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 10px 12px;
-    border-bottom: 1px solid rgba(51, 136, 181, 0.2);
-  }
-
-  .mobileTournamentRegion > header h3 {
-    font-size: 16px;
-    letter-spacing: -0.02em;
-  }
-
-  .mobileTournamentRegion > header span {
-    color: #648291;
-    font-size: 10px;
-    font-weight: 800;
   }
 
   .mobileTournamentMatchupList {
@@ -2960,6 +2922,11 @@
   .mobileTournamentMatchupList .gameCard,
   .mobileTournamentMatchupList .pickCard {
     border-radius: 11px;
+  }
+
+  .mobileTournamentMatchupList [data-mobile-role="preview"]:not(.liveGame) {
+    border-color: #286584;
+    background: #071b27;
   }
 
   .mobileTournamentMatchupList .gameMeta {
@@ -3008,6 +2975,39 @@
     border: 1px solid rgba(57, 190, 250, 0.36);
     border-radius: 12px;
     background: rgba(16, 101, 145, 0.17);
+  }
+
+  .mobileTournamentChampionResult {
+    display: grid;
+    min-width: 0;
+    gap: 12px;
+  }
+
+  .mobileTournamentChampionResult[data-mobile-detail-role="preview"] {
+    gap: 6px;
+  }
+
+  .mobileTournamentChampionResult[data-mobile-detail-role="preview"] .mobileTournamentChampion,
+  .mobileTournamentChampionResult[data-mobile-detail-role="preview"] .mobileTournamentTiebreaker {
+    padding: 8px;
+  }
+
+  .mobileTournamentChampionResult[data-mobile-detail-role="preview"] .mobileTournamentChampion {
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: 2px 4px;
+  }
+
+  .mobileTournamentChampionResult[data-mobile-detail-role="preview"] svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .mobileTournamentChampionResult[data-mobile-detail-role="preview"] span {
+    font-size: 8px;
+  }
+
+  .mobileTournamentChampionResult[data-mobile-detail-role="preview"] strong {
+    font-size: 12px;
   }
 
   .mobileTournamentChampion svg {
@@ -3064,21 +3064,6 @@
     cursor: pointer;
   }
 
-  .mobileTournamentExitLeft {
-    animation: mobileTournamentExitLeft 360ms ease-in-out both;
-  }
-
-  .mobileTournamentEnterRight {
-    animation: mobileTournamentEnterRight 360ms ease-in-out both;
-  }
-
-  .mobileTournamentExitRight {
-    animation: mobileTournamentExitRight 360ms ease-in-out both;
-  }
-
-  .mobileTournamentEnterLeft {
-    animation: mobileTournamentEnterLeft 360ms ease-in-out both;
-  }
 }
 
 @media (max-width: 480px) {
@@ -3172,58 +3157,5 @@
 
   .compactLeaderboardTable .prize {
     letter-spacing: -0.06em;
-  }
-}
-
-@keyframes mobileTournamentExitLeft {
-  from {
-    opacity: 1;
-    transform: translateX(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateX(-105%);
-  }
-}
-
-@keyframes mobileTournamentEnterRight {
-  from {
-    opacity: 0;
-    transform: translateX(105%);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes mobileTournamentExitRight {
-  from {
-    opacity: 1;
-    transform: translateX(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateX(105%);
-  }
-}
-
-@keyframes mobileTournamentEnterLeft {
-  from {
-    opacity: 0;
-    transform: translateX(-105%);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mobileTournamentExitLeft,
-  .mobileTournamentEnterRight,
-  .mobileTournamentExitRight,
-  .mobileTournamentEnterLeft {
-    animation-duration: 1ms;
   }
 }

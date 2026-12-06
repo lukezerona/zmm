@@ -5,13 +5,15 @@ import {
   ChevronRight,
   Trophy,
 } from "lucide-react";
-import { useMemo, useRef, useState, type TouchEvent } from "react";
+import { useMemo, useRef, type TouchEvent } from "react";
 import {
   BracketMatchup,
   Region,
   RegionRounds,
   TournamentModel,
 } from "../bracket/bracket-types";
+import { useMobileRoundMotion } from "../bracket/use-mobile-round-motion";
+import bracketStyles from "../bracket/bracket.module.css";
 import {
   BracketView,
   buildMasterTeamOrder,
@@ -64,10 +66,15 @@ const MOBILE_TOURNAMENT_ROUNDS = [
 
 type MobileTournamentRound = (typeof MOBILE_TOURNAMENT_ROUNDS)[number];
 type RegionalRoundId = keyof RegionRounds;
-type RoundTransition = {
-  fromIndex: number;
-  toIndex: number;
-  direction: -1 | 1;
+type MatchupRole = "current" | "preview";
+
+const NEXT_REGIONAL_ROUND: Record<
+  Exclude<RegionalRoundId, "elite8">,
+  RegionalRoundId
+> = {
+  roundOf64: "roundOf32",
+  roundOf32: "sweet16",
+  sweet16: "elite8",
 };
 
 function emptyFinalMatchup(id: string, roundNumber: number): BracketMatchup {
@@ -86,8 +93,14 @@ export function MobileTournamentBracket({
   model: TournamentModel;
   view: BracketView;
 }) {
-  const [activeRoundIndex, setActiveRoundIndex] = useState(0);
-  const [transition, setTransition] = useState<RoundTransition | null>(null);
+  const {
+    activeRoundIndex,
+    roundTransition: transition,
+    roundViewport,
+    showRound,
+    moveRound,
+    finishRoundTransition,
+  } = useMobileRoundMotion(MOBILE_TOURNAMENT_ROUNDS.length);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const orderedRegions = useMemo(
     () => [
@@ -107,24 +120,6 @@ export function MobileTournamentBracket({
     [model, view],
   );
   const activeRound = MOBILE_TOURNAMENT_ROUNDS[activeRoundIndex];
-
-  function showRound(targetIndex: number) {
-    const nextIndex = Math.max(
-      0,
-      Math.min(MOBILE_TOURNAMENT_ROUNDS.length - 1, targetIndex),
-    );
-    if (nextIndex === activeRoundIndex || transition) return;
-
-    setTransition({
-      fromIndex: activeRoundIndex,
-      toIndex: nextIndex,
-      direction: nextIndex > activeRoundIndex ? 1 : -1,
-    });
-  }
-
-  function moveRound(direction: -1 | 1) {
-    showRound(activeRoundIndex + direction);
-  }
 
   function handleTouchStart(event: TouchEvent<HTMLElement>) {
     const touch = event.touches[0];
@@ -149,7 +144,7 @@ export function MobileTournamentBracket({
     moveRound(horizontalDistance < 0 ? 1 : -1);
   }
 
-  function renderMatchup(matchup: BracketMatchup) {
+  function renderMatchup(matchup: BracketMatchup, role: MatchupRole) {
     return view.type === "master" ? (
       <MasterGameCard
         key={matchup.id}
@@ -158,6 +153,7 @@ export function MobileTournamentBracket({
         game={gameIndex.get(matchup.id)}
         teamOrder={teamOrder}
         hideTbdTeamNames
+        mobileRole={role}
         projectedOptions={
           view.fieldOnly && matchup.roundNumber === 1
             ? matchup.options
@@ -170,22 +166,72 @@ export function MobileTournamentBracket({
         matchup={matchup}
         pickedId={view.picks[matchup.id]}
         actualWinnerId={view.actualPicks[matchup.id]}
+        mobileRole={role}
       />
     );
   }
 
-  function regionalRound(roundId: RegionalRoundId) {
+  function regionalMatchups(region: Region): RegionRounds {
+    return view.type === "master"
+      ? masterMatchups(region, model)
+      : view.bracket.regions[region];
+  }
+
+  function matchupLabel(
+    matchup: BracketMatchup,
+    role: MatchupRole,
+    label?: string,
+  ) {
+    return label ? (
+      <span
+        className={bracketStyles.mobileMatchupLabel}
+        data-mobile-detail-id={`label:${matchup.id}`}
+        data-mobile-detail-role={role}
+      >
+        {label}
+      </span>
+    ) : null;
+  }
+
+  function currentMatchup(matchup: BracketMatchup | undefined, label?: string) {
+    return matchup ? (
+      <div className={bracketStyles.mobileLabeledMatchup}>
+        {matchupLabel(matchup, "current", label)}
+        {renderMatchup(matchup, "current")}
+      </div>
+    ) : null;
+  }
+
+  function nextMatchup(
+    matchup: BracketMatchup,
+    label?: string,
+    showChampion = false,
+  ) {
+    return (
+      <div
+        className={bracketStyles.mobileNextMatchupPreview}
+        aria-hidden="true"
+        inert
+      >
+        {matchupLabel(matchup, "preview", label)}
+        {renderMatchup(matchup, "preview")}
+        {showChampion ? championResult("preview") : null}
+      </div>
+    );
+  }
+
+  function regionalRound(roundId: Exclude<RegionalRoundId, "elite8">) {
+    const nextRoundId = NEXT_REGIONAL_ROUND[roundId];
+
     return (
       <div className={styles.mobileTournamentRegionList}>
         {orderedRegions.map((region) => {
-          const matchups =
-            view.type === "master"
-              ? masterMatchups(region, model)[roundId]
-              : view.bracket.regions[region][roundId];
+          const rounds = regionalMatchups(region);
+          const matchups = rounds[roundId];
 
           return (
             <section
-              className={styles.mobileTournamentRegion}
+              className={bracketStyles.mobileRegion}
               key={`${region}-${roundId}`}
             >
               <header>
@@ -195,7 +241,18 @@ export function MobileTournamentBracket({
                 </span>
               </header>
               <div className={styles.mobileTournamentMatchupList}>
-                {matchups.map(renderMatchup)}
+                {rounds[nextRoundId].map((next, index) => (
+                  <div className={bracketStyles.mobileMatchupBranch} key={next.id}>
+                    {currentMatchup(matchups[index * 2])}
+                    {nextMatchup(
+                      next,
+                      nextRoundId === "elite8"
+                        ? `${REGION_NAMES[region]} Region`
+                        : undefined,
+                    )}
+                    {currentMatchup(matchups[index * 2 + 1])}
+                  </div>
+                ))}
               </div>
             </section>
           );
@@ -204,44 +261,73 @@ export function MobileTournamentBracket({
     );
   }
 
-  function finalFourRound() {
-    const matchups =
-      view.type === "master"
-        ? [
-            emptyFinalMatchup("final-four-0", 5),
-            emptyFinalMatchup("final-four-1", 5),
-          ]
-        : view.bracket.finalFour;
+  function finalFourMatchup(index: 0 | 1) {
+    return view.type === "master"
+      ? emptyFinalMatchup(`final-four-${index}`, 5)
+      : view.bracket.finalFour[index];
+  }
 
+  function finalFourLabel(index: number) {
+    return model.finalFourPairings[index]
+      .map((region) => REGION_NAMES[region])
+      .join(" vs. ");
+  }
+
+  function eliteEightRound() {
     return (
       <div className={styles.mobileTournamentRegionList}>
-        {matchups.map((matchup, index) => (
-          <section
-            className={styles.mobileTournamentRegion}
-            key={matchup.id}
-          >
-            <header>
-              <h3>
-                {model.finalFourPairings[index]
-                  .map((region) => REGION_NAMES[region])
-                  .join(" vs. ")}
-              </h3>
-              <span>National semifinal</span>
-            </header>
-            <div className={styles.mobileTournamentMatchupList}>
-              {renderMatchup(matchup)}
-            </div>
-          </section>
-        ))}
+        {([0, 1] as const).map((index) => {
+          const [first, second] = model.finalFourPairings[index];
+          return (
+            <section className={bracketStyles.mobileRegion} key={`${first}-${second}`}>
+              <header>
+                <h3>{finalFourLabel(index)}</h3>
+                <span>Regional finals</span>
+              </header>
+              <div className={styles.mobileTournamentMatchupList}>
+                <div className={bracketStyles.mobileMatchupBranch}>
+                  {currentMatchup(
+                    regionalMatchups(first).elite8[0],
+                    `${REGION_NAMES[first]} Region`,
+                  )}
+                  {nextMatchup(finalFourMatchup(index), finalFourLabel(index))}
+                  {currentMatchup(
+                    regionalMatchups(second).elite8[0],
+                    `${REGION_NAMES[second]} Region`,
+                  )}
+                </div>
+              </div>
+            </section>
+          );
+        })}
       </div>
     );
   }
 
-  function championshipRound() {
-    const matchup =
-      view.type === "master"
-        ? emptyFinalMatchup("championship", 6)
-        : view.bracket.championship;
+  const championshipMatchup =
+    view.type === "master"
+      ? emptyFinalMatchup("championship", 6)
+      : view.bracket.championship;
+
+  function finalFourRound() {
+    return (
+      <section className={bracketStyles.mobileRegion}>
+        <header>
+          <h3>National Semifinals</h3>
+          <span>2 games</span>
+        </header>
+        <div className={styles.mobileTournamentMatchupList}>
+          <div className={bracketStyles.mobileMatchupBranch}>
+            {currentMatchup(finalFourMatchup(0), finalFourLabel(0))}
+            {nextMatchup(championshipMatchup, undefined, true)}
+            {currentMatchup(finalFourMatchup(1), finalFourLabel(1))}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  function championResult(role: MatchupRole) {
     const championshipGame =
       view.type === "master" ? gameIndex.get("championship") : undefined;
     const champion =
@@ -256,10 +342,11 @@ export function MobileTournamentBracket({
           : null;
 
     return (
-      <section className={styles.mobileTournamentChampionship}>
-        <div className={styles.mobileTournamentMatchupList}>
-          {renderMatchup(matchup)}
-        </div>
+      <div
+        className={styles.mobileTournamentChampionResult}
+        data-mobile-detail-id="champion:championship"
+        data-mobile-detail-role={role}
+      >
         <div className={styles.mobileTournamentChampion}>
           <Trophy size={25} aria-hidden="true" />
           <span>National Champion</span>
@@ -271,6 +358,17 @@ export function MobileTournamentBracket({
             <strong>{view.tiebreaker ?? "—"}</strong>
           </div>
         )}
+      </div>
+    );
+  }
+
+  function championshipRound() {
+    return (
+      <section className={`${bracketStyles.mobileRegion} ${styles.mobileTournamentChampionship}`}>
+        <div className={styles.mobileTournamentMatchupList}>
+          {renderMatchup(championshipMatchup, "current")}
+        </div>
+        {championResult("current")}
       </section>
     );
   }
@@ -278,13 +376,8 @@ export function MobileTournamentBracket({
   function renderRound(round: MobileTournamentRound) {
     if (round.id === "finalFour") return finalFourRound();
     if (round.id === "championship") return championshipRound();
+    if (round.id === "elite8") return eliteEightRound();
     return regionalRound(round.id);
-  }
-
-  function finishTransition() {
-    if (!transition) return;
-    setActiveRoundIndex(transition.toIndex);
-    setTransition(null);
   }
 
   return (
@@ -349,38 +442,61 @@ export function MobileTournamentBracket({
       </p>
 
       <div
-        className={styles.mobileTournamentRoundViewport}
+        className={[
+          bracketStyles.mobileRoundViewport,
+          transition ? bracketStyles.mobileRoundTransitioning : "",
+          transition?.shared
+            ? transition.direction === 1
+              ? bracketStyles.mobileRoundSharedForward
+              : bracketStyles.mobileRoundSharedBackward
+            : "",
+        ].join(" ")}
         aria-live="polite"
+        ref={roundViewport}
       >
         {transition ? (
           <>
             <div
-              className={`${styles.mobileTournamentRoundPanel} ${
-                transition.direction === 1
-                  ? styles.mobileTournamentExitLeft
-                  : styles.mobileTournamentExitRight
-              }`}
+              className={[
+                bracketStyles.mobileRoundSlide,
+                bracketStyles.mobileRoundOutgoing,
+                transition.shared
+                  ? ""
+                  : transition.direction === 1
+                    ? bracketStyles.mobileRoundExitLeft
+                    : bracketStyles.mobileRoundExitRight,
+              ].join(" ")}
+              key={`outgoing-${transition.fromIndex}`}
               aria-hidden="true"
+              inert
             >
               {renderRound(
                 MOBILE_TOURNAMENT_ROUNDS[transition.fromIndex],
               )}
             </div>
             <div
-              className={`${styles.mobileTournamentRoundPanel} ${
-                transition.direction === 1
-                  ? styles.mobileTournamentEnterRight
-                  : styles.mobileTournamentEnterLeft
-              }`}
+              className={[
+                bracketStyles.mobileRoundSlide,
+                bracketStyles.mobileRoundIncoming,
+                transition.shared
+                  ? ""
+                  : transition.direction === 1
+                    ? bracketStyles.mobileRoundEnterRight
+                    : bracketStyles.mobileRoundEnterLeft,
+              ].join(" ")}
+              key={`incoming-${transition.toIndex}`}
+              data-mobile-panel="incoming"
               onAnimationEnd={(event) => {
-                if (event.target === event.currentTarget) finishTransition();
+                if (!transition.shared && event.target === event.currentTarget) {
+                  finishRoundTransition();
+                }
               }}
             >
               {renderRound(MOBILE_TOURNAMENT_ROUNDS[transition.toIndex])}
             </div>
           </>
         ) : (
-          <div className={styles.mobileTournamentRoundPanel}>
+          <div className={bracketStyles.mobileRoundSlide}>
             {renderRound(activeRound)}
           </div>
         )}

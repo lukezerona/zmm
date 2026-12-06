@@ -119,6 +119,7 @@ export function MasterGameCard({
   projectedOptions,
   predictedWinnerEntryId,
   hideTbdTeamNames = false,
+  mobileRole,
 }: {
   matchupId: string;
   roundNumber: number;
@@ -127,6 +128,7 @@ export function MasterGameCard({
   projectedOptions?: [BracketEntry | null, BracketEntry | null];
   predictedWinnerEntryId?: string;
   hideTbdTeamNames?: boolean;
+  mobileRole?: "current" | "preview";
 }) {
   const live = Boolean(game && game.status_state === "in" && !game.completed);
   const upcoming = Boolean(game && !game.completed && !live);
@@ -213,6 +215,7 @@ export function MasterGameCard({
       className={`${styles.gameCard} ${live ? styles.liveGame : ""}`}
       aria-label={`Round ${roundNumber}: ${displayedTeams[0].name} versus ${displayedTeams[1].name}`}
       data-matchup-id={matchupId}
+      data-mobile-role={mobileRole}
     >
       <div className={styles.gameMeta}>
         {game && (
@@ -277,13 +280,19 @@ export function PlayerPickCard({
   matchup,
   pickedId,
   actualWinnerId,
+  mobileRole,
 }: {
   matchup: BracketMatchup;
   pickedId?: string;
   actualWinnerId?: string;
+  mobileRole?: "current" | "preview";
 }) {
   return (
-    <article className={styles.pickCard} data-matchup-id={matchup.id}>
+    <article
+      className={styles.pickCard}
+      data-matchup-id={matchup.id}
+      data-mobile-role={mobileRole}
+    >
       {matchup.options.map((entry, slotIndex) => {
         if (!entry) {
           return (

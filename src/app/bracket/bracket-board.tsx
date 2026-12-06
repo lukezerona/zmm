@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type TouchEvent } from "react";
+import { useRef, type TouchEvent } from "react";
 import { ChevronLeft, ChevronRight, Trophy, X } from "lucide-react";
 import {
   BracketMatchup,
@@ -9,6 +9,7 @@ import {
   Region,
   TournamentModel,
 } from "./bracket-types";
+import { useMobileRoundMotion } from "./use-mobile-round-motion";
 import styles from "./bracket.module.css";
 
 const REGION_NAMES: Record<Region, string> = {
@@ -62,13 +63,6 @@ type RegionalRoundId = Exclude<
   MobileRound["id"],
   "finalFour" | "championship"
 >;
-type RoundTransition = {
-  fromIndex: number;
-  toIndex: number;
-  direction: -1 | 1;
-  shared: boolean;
-};
-
 const NEXT_REGIONAL_ROUND: Record<
   Exclude<RegionalRoundId, "elite8">,
   RegionalRoundId
@@ -279,14 +273,15 @@ function MobileBracketBoard({
   readOnly = false,
   showMissing = false,
 }: BracketBoardProps) {
-  const [activeRoundIndex, setActiveRoundIndex] = useState(0);
-  const [roundTransition, setRoundTransition] =
-    useState<RoundTransition | null>(null);
+  const {
+    activeRoundIndex,
+    roundTransition,
+    roundViewport,
+    showRound,
+    moveRound,
+    finishRoundTransition,
+  } = useMobileRoundMotion(MOBILE_ROUNDS.length);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
-  const roundViewport = useRef<HTMLDivElement>(null);
-  const sharedMatchupRects = useRef(new Map<string, DOMRect>());
-  const sharedDetailRects = useRef(new Map<string, DOMRect>());
-  const outgoingRoundHeight = useRef(0);
   const activeRound = MOBILE_ROUNDS[activeRoundIndex];
   const orderedRegions = [
     model.regionLayout.topLeft,
@@ -314,157 +309,6 @@ function MobileBracketBoard({
     return orderedRegions.some((region) =>
       bracket.regions[region][round.id].some(hasMissingPick),
     );
-  }
-
-  function showRound(targetIndex: number) {
-    const nextIndex = Math.min(
-      MOBILE_ROUNDS.length - 1,
-      Math.max(0, targetIndex),
-    );
-    if (nextIndex === activeRoundIndex || roundTransition) return;
-
-    const direction = nextIndex > activeRoundIndex ? 1 : -1;
-    const isAdjacentRound = Math.abs(nextIndex - activeRoundIndex) === 1;
-    const viewport = roundViewport.current;
-    sharedMatchupRects.current.clear();
-    sharedDetailRects.current.clear();
-
-    if (isAdjacentRound && viewport) {
-      const sourceRole = direction === 1 ? "preview" : "current";
-      viewport
-        .querySelectorAll<HTMLElement>(
-          `[data-mobile-role="${sourceRole}"][data-matchup-id]`,
-        )
-        .forEach((element) => {
-          const matchupId = element.dataset.matchupId;
-          if (matchupId) {
-            sharedMatchupRects.current.set(
-              matchupId,
-              element.getBoundingClientRect(),
-            );
-          }
-        });
-      viewport
-        .querySelectorAll<HTMLElement>(
-          `[data-mobile-detail-role="${sourceRole}"][data-mobile-detail-id]`,
-        )
-        .forEach((element) => {
-          const detailId = element.dataset.mobileDetailId;
-          if (detailId) {
-            sharedDetailRects.current.set(
-              detailId,
-              element.getBoundingClientRect(),
-            );
-          }
-        });
-      outgoingRoundHeight.current = viewport.getBoundingClientRect().height;
-    }
-
-    setRoundTransition({
-      fromIndex: activeRoundIndex,
-      toIndex: nextIndex,
-      direction,
-      shared: isAdjacentRound,
-    });
-    setActiveRoundIndex(nextIndex);
-  }
-
-  useLayoutEffect(() => {
-    if (!roundTransition?.shared) return;
-
-    const viewport = roundViewport.current;
-    const incomingPanel = viewport?.querySelector<HTMLElement>(
-      '[data-mobile-panel="incoming"]',
-    );
-    if (!viewport || !incomingPanel) return;
-
-    const targetRole =
-      roundTransition.direction === 1 ? "current" : "preview";
-    const animations: Animation[] = [];
-
-    incomingPanel
-      .querySelectorAll<HTMLElement>(
-        `[data-mobile-role="${targetRole}"][data-matchup-id]`,
-      )
-      .forEach((element) => {
-        const matchupId = element.dataset.matchupId;
-        const startRect = matchupId
-          ? sharedMatchupRects.current.get(matchupId)
-          : undefined;
-        if (!startRect) return;
-
-        const endRect = element.getBoundingClientRect();
-        animations.push(
-          element.animate(
-            [
-              {
-                transform: `translate(${startRect.left - endRect.left}px, ${
-                  startRect.top - endRect.top
-                }px)`,
-              },
-              { transform: "translate(0, 0)" },
-            ],
-            {
-              duration: 560,
-              easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-              fill: "both",
-            },
-          ),
-        );
-      });
-
-    incomingPanel
-      .querySelectorAll<HTMLElement>(
-        `[data-mobile-detail-role="${targetRole}"][data-mobile-detail-id]`,
-      )
-      .forEach((element) => {
-        const detailId = element.dataset.mobileDetailId;
-        const startRect = detailId
-          ? sharedDetailRects.current.get(detailId)
-          : undefined;
-        if (!startRect) return;
-
-        const endRect = element.getBoundingClientRect();
-        animations.push(
-          element.animate(
-            [
-              {
-                transform: `translate(${startRect.left - endRect.left}px, ${
-                  startRect.top - endRect.top
-                }px)`,
-              },
-              { transform: "translate(0, 0)" },
-            ],
-            {
-              duration: 560,
-              easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-              fill: "both",
-            },
-          ),
-        );
-      });
-
-    const incomingHeight = incomingPanel.getBoundingClientRect().height;
-    viewport.style.height = `${outgoingRoundHeight.current}px`;
-    viewport.getBoundingClientRect();
-    viewport.style.height = `${incomingHeight}px`;
-
-    const timeout = window.setTimeout(() => {
-      setRoundTransition((current) =>
-        current === roundTransition ? null : current,
-      );
-      viewport.style.height = "";
-    }, 580);
-
-    return () => {
-      window.clearTimeout(timeout);
-      animations.forEach((animation) => animation.cancel());
-      viewport.style.height = "";
-    };
-  }, [roundTransition]);
-
-  function moveRound(direction: -1 | 1) {
-    showRound(activeRoundIndex + direction);
   }
 
   function handleTouchStart(event: TouchEvent<HTMLElement>) {
@@ -863,7 +707,7 @@ function MobileBracketBoard({
                   !roundTransition.shared &&
                   event.target === event.currentTarget
                 ) {
-                  setRoundTransition(null);
+                  finishRoundTransition();
                 }
               }}
             >
