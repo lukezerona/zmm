@@ -376,3 +376,36 @@ test("the game switch renders inside the header across March Madness views", () 
     assert.match(header ?? "", /<ZmmHeaderBrand\b/, file);
   }
 });
+
+test("the profile icon opens the account menu without showing a username in the header", () => {
+  const jsx = (type, props) => ({ type, props });
+  let open = false;
+  const { AccountMenu } = load("src/app/zmm/account-menu.tsx", {
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    react: {
+      useEffect() {},
+      useRef: () => ({ current: null }),
+      useState: () => [open, (update) => { open = update(open); }],
+      useSyncExternalStore: () => "brackets",
+    },
+    "next/link": { default: "link" },
+    "@/lib/tournament-navigation": tournamentNavigation,
+    "@/lib/tournament-preference": {},
+  });
+  const render = () => AccountMenu({
+    profile: { user_id: userId, username: "familyplayer" },
+    onSignOut: async () => {},
+  });
+
+  const trigger = nodes(render()).find((node) => node.type === "button");
+  assert.equal(trigger.props["aria-label"], "Account menu");
+  assert.equal(trigger.props.children.type, "UserRound");
+  assert.equal(trigger.props["aria-expanded"], false);
+  trigger.props.onClick();
+
+  const dialog = nodes(render()).find((node) => node.props.role === "dialog");
+  assert.ok(nodes(dialog).some((node) =>
+    Array.isArray(node.props.children) && node.props.children.join("") === "@familyplayer"));
+  assert.ok(nodes(dialog).some((node) =>
+    node.type === "button" && node.props.children.includes("Sign out")));
+});

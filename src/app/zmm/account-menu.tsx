@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { MARCH_MADNESS_HISTORY_PATH, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
-import { ChevronDown, History, LogOut, ShieldCheck } from "lucide-react";
+import { History, LogOut, ShieldCheck, UserRound } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   getTournamentStartingScreen,
@@ -69,12 +69,12 @@ export function AccountMenu({
         }`}
         type="button"
         onClick={() => setOpen((current) => !current)}
+        aria-label="Account menu"
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls="account-menu-panel"
       >
-        <span>@{profile.username}</span>
-        <ChevronDown size={15} aria-hidden="true" />
+        <UserRound size={21} aria-hidden="true" />
       </button>
 
       {open && (
