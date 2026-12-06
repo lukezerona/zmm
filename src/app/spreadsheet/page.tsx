@@ -1139,7 +1139,7 @@ export default function SpreadsheetPage() {
                         (option): option is BracketEntry => Boolean(option),
                       ) ?? [];
                     const canPredict =
-                      rainManActive && !officialResult && options.length === 2;
+                      rainManActive && !officialResult && options.length > 0;
                     const isPredicted = Boolean(
                       rainManActive && !officialResult && entry,
                     );
@@ -1164,7 +1164,7 @@ export default function SpreadsheetPage() {
                               )
                             }
                             disabled={!canPredict}
-                            aria-label={`Predict the winner of ${column.label}`}
+                            aria-label={`Predict the winner of ${column.label} (round ${column.roundNumber})`}
                           >
                             <option value="">
                               {canPredict
