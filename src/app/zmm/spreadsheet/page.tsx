@@ -889,10 +889,11 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
             <button
               className={styles.printButton}
               type="button"
+              aria-label="Print spreadsheet"
               onClick={printSpreadsheet}
             >
               <Printer size={14} aria-hidden="true" />
-              Print spreadsheet
+              <span className={styles.actionLabel}>Print spreadsheet</span>
             </button>
             {historySeasonYear === null && (
               <button
@@ -939,14 +940,16 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
             <button
               className={styles.refreshButton}
               type="button"
+              aria-label="Refresh"
               onClick={() => void runRefresh(true)}
               disabled={refreshing}
             >
               <RefreshCw
                 className={refreshing ? styles.spinner : undefined}
                 size={14}
+                aria-hidden="true"
               />
-              Refresh
+              <span className={styles.actionLabel}>Refresh</span>
             </button>
           </div>
         </div>
