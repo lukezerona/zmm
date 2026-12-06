@@ -237,8 +237,8 @@
   text-align: left;
   text-decoration: underline;
   text-underline-offset: 2px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
   cursor: pointer;
 }
 
@@ -266,8 +266,10 @@
 }
 
 .table {
-  width: 9762px;
-  min-width: 9762px;
+  --participant-width: 176px;
+  --sheet-width: calc(9654px + var(--participant-width));
+  width: var(--sheet-width);
+  min-width: var(--sheet-width);
   table-layout: fixed;
   border-spacing: 0;
   border-collapse: separate;
@@ -288,7 +290,7 @@
 }
 
 .nameColumn {
-  width: 108px;
+  width: var(--participant-width);
 }
 
 .pointsColumn {
@@ -484,22 +486,22 @@ thead .stickyCell {
 
 .nameCell {
   left: 58px;
-  width: 108px;
+  width: var(--participant-width);
   text-align: left !important;
 }
 
 .pointsCell {
-  left: 166px;
+  left: calc(58px + var(--participant-width));
   width: 82px;
 }
 
 .possibleCell {
-  left: 248px;
+  left: calc(140px + var(--participant-width));
   width: 98px;
 }
 
 .tiebreakerCell {
-  left: 346px;
+  left: calc(238px + var(--participant-width));
   width: 92px;
   border-right: 2px solid rgba(68, 184, 238, 0.48) !important;
 }
@@ -578,6 +580,15 @@ thead .stickyCell {
   font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.participant .participantDisplayName {
+  min-width: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .mobileParticipantStats {
@@ -743,6 +754,7 @@ thead .stickyCell {
   }
 
   .table {
+    --participant-width: 164px;
     width: auto;
     min-width: max-content;
     font-size: 11px;
@@ -761,9 +773,9 @@ thead .stickyCell {
 
   .nameColumn,
   .nameCell {
-    width: 136px;
-    min-width: 136px;
-    max-width: 136px;
+    width: var(--participant-width);
+    min-width: var(--participant-width);
+    max-width: var(--participant-width);
   }
 
   .nameCell {

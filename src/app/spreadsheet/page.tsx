@@ -1264,7 +1264,9 @@ export default function SpreadsheetPage() {
                             >
                               {row.displayName}
                             </button>
-                          ) : row.displayName}
+                          ) : (
+                            <span className={styles.participantDisplayName}>{row.displayName}</span>
+                          )}
                           {isCurrentUser && (
                             <span className={styles.youBadge}>You</span>
                           )}
