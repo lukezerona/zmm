@@ -177,6 +177,22 @@
   font-style: italic;
 }
 
+.winningChampion {
+  color: #17643d;
+}
+
+.eliminatedChampion {
+  color: #9b263a;
+}
+
+.winningChampion svg,
+.eliminatedChampion svg {
+  width: 0.95em;
+  height: 0.95em;
+  margin-inline-end: 0.35em;
+  vertical-align: -0.12em;
+}
+
 .money {
   font-weight: 800;
 }

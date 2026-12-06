@@ -433,13 +433,7 @@ export default function HistoryPage() {
       )}
 
       <section className={styles.historyHero} id="top">
-        <div>
-          <span>THE ZMM ARCHIVE</span>
-          <h1>Tournament history</h1>
-          <p>
-            Revisit final results and see how every family bracket finished.
-          </p>
-        </div>
+        <h1>Tournament history</h1>
         <div className={styles.historyControls}>
           <Link className={styles.historyAction} href="/march-madness">
             <House size={17} aria-hidden="true" />

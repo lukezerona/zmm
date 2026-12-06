@@ -395,7 +395,6 @@
 }
 
 .lobbyEyebrow,
-.historyHero > div > span,
 .rosterHeading > div > span,
 .privacyPanel > span,
 .historyEmpty > span {
@@ -407,10 +406,13 @@
 
 .lobbyHero h1,
 .historyHero h1 {
-  margin-top: 10px;
   font-size: clamp(39px, 5vw, 68px);
   line-height: 0.98;
   letter-spacing: -0.055em;
+}
+
+.lobbyHero h1 {
+  margin-top: 10px;
 }
 
 .lobbyHero h1 em {
@@ -418,8 +420,7 @@
   font-style: normal;
 }
 
-.lobbyHero p,
-.historyHero p {
+.lobbyHero p {
   max-width: 700px;
   margin-top: 16px;
   color: #7894a4;
@@ -650,7 +651,7 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 30px;
-  padding: 62px 0 30px;
+  padding: 24px 0 30px;
 }
 
 .historyYearPicker {
@@ -925,7 +926,8 @@
 }
 
 @media (min-width: 761px) {
-  .desktopGameDayCarousel + .tournamentWorkspace {
+  .desktopGameDayCarousel + .tournamentWorkspace,
+  .historySummary + .tournamentWorkspace {
     padding-top: 18px;
   }
 }
@@ -1206,52 +1208,20 @@
 
 .championPick svg {
   flex: 0 0 auto;
-  color: #39bffb;
 }
 
 .championCell {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 7px;
 }
 
 .eliminatedChampionPick {
-  color: #bf929a;
-}
-
-.eliminatedChampionPick svg {
-  color: #ff6079;
+  color: #f5899a;
 }
 
 .winningChampionPick {
-  color: #f4fff9;
-}
-
-.winningChampionPick svg {
   color: #65e3a5;
-}
-
-.championWonLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: #65e3a5;
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.eliminatedLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: #ff6e84;
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .compactChampion {
@@ -1514,19 +1484,13 @@
 .tableChampionCell {
   min-width: 0;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
+  justify-content: center;
 }
 
 .tableChampionCell .championPick {
   justify-content: center;
   gap: 4px;
   line-height: 1.15;
-}
-
-.tableChampionCell .championPick svg {
-  flex: 0 0 auto;
 }
 
 .privatePickPlaceholder {
@@ -2749,10 +2713,6 @@
     font-size: 9px;
   }
 
-  .mobileLeaderboardList .championCell {
-    gap: 4px;
-  }
-
   .mobileLeaderboardList .championPick {
     max-width: 100%;
     gap: 4px;
@@ -2766,19 +2726,6 @@
     width: 12px;
     height: 12px;
     flex: 0 0 auto;
-  }
-
-  .mobileLeaderboardList .championWonLabel,
-  .mobileLeaderboardList .eliminatedLabel {
-    flex: 0 0 auto;
-    gap: 0;
-    font-size: 0;
-  }
-
-  .mobileLeaderboardList .championWonLabel svg,
-  .mobileLeaderboardList .eliminatedLabel svg {
-    width: 12px;
-    height: 12px;
   }
 
   .mobileLeaderboardList .leaderboardMetrics {
@@ -3171,19 +3118,6 @@
   .correctColumn,
   .moneyColumn {
     width: 16%;
-  }
-
-  .tableChampionCell .championPick,
-  .championWonLabel,
-  .eliminatedLabel {
-    overflow-wrap: normal;
-    word-break: normal;
-  }
-
-  .tableChampionCell svg,
-  .championWonLabel svg,
-  .eliminatedLabel svg {
-    display: none;
   }
 
   .compactLeaderboardTable .prize {

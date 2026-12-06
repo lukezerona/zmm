@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  BadgeCheck,
-  CircleX,
-  Crown,
-  Medal,
-  Printer,
-  Trophy,
-} from "lucide-react";
+import { CircleX, Crown, Medal, Printer, Trophy } from "lucide-react";
 import { OverflowName } from "./overflow-name";
 import { PrintableLeaderboard } from "./printable-leaderboard";
 import { LeaderboardEntry } from "./tournament-types";
@@ -23,6 +16,27 @@ function RankIcon({ rank }: { rank: number }) {
   if (rank === 1) return <Crown size={15} aria-hidden="true" />;
   if (rank <= 3) return <Medal size={15} aria-hidden="true" />;
   return null;
+}
+
+function ChampionPick({ entry }: { entry: LeaderboardEntry }) {
+  return (
+    <span
+      className={`${styles.championPick} ${
+        entry.championWon
+          ? styles.winningChampionPick
+          : entry.championEliminated
+            ? styles.eliminatedChampionPick
+            : ""
+      }`}
+    >
+      {entry.championWon ? (
+        <Trophy size={14} role="img" aria-label="Won the championship" />
+      ) : entry.championEliminated ? (
+        <CircleX size={14} role="img" aria-label="Champion pick eliminated" />
+      ) : null}
+      <OverflowName text={entry.champion} />
+    </span>
+  );
 }
 
 export function Leaderboard({
@@ -148,31 +162,7 @@ export function Leaderboard({
                     </span>
                   ) : (
                     <div className={styles.tableChampionCell}>
-                      <span
-                        className={`${styles.championPick} ${
-                          entry.championWon
-                            ? styles.winningChampionPick
-                            : entry.championEliminated
-                              ? styles.eliminatedChampionPick
-                              : ""
-                        }`}
-                      >
-                        <Trophy size={14} aria-hidden="true" />
-                        <OverflowName text={entry.champion} />
-                      </span>
-                      {entry.championWon && (
-                        <span className={styles.championWonLabel}>
-                          <BadgeCheck size={12} aria-hidden="true" />
-                          Champion
-                        </span>
-                      )}
-                      {!entry.championWon &&
-                        entry.championEliminated && (
-                          <span className={styles.eliminatedLabel}>
-                            <CircleX size={12} aria-hidden="true" />
-                            Eliminated
-                          </span>
-                        )}
+                      <ChampionPick entry={entry} />
                     </div>
                   )}
                 </td>
@@ -258,30 +248,7 @@ export function Leaderboard({
                   </span>
                 ) : (
                   <div className={styles.championCell}>
-                    <span
-                      className={`${styles.championPick} ${
-                        entry.championWon
-                          ? styles.winningChampionPick
-                          : entry.championEliminated
-                            ? styles.eliminatedChampionPick
-                            : ""
-                      }`}
-                    >
-                      <Trophy size={14} aria-hidden="true" />
-                      <OverflowName text={entry.champion} />
-                    </span>
-                    {entry.championWon && (
-                      <span className={styles.championWonLabel}>
-                        <BadgeCheck size={12} aria-hidden="true" />
-                        Champion
-                      </span>
-                    )}
-                    {!entry.championWon && entry.championEliminated && (
-                      <span className={styles.eliminatedLabel}>
-                        <CircleX size={12} aria-hidden="true" />
-                        Eliminated
-                      </span>
-                    )}
+                    <ChampionPick entry={entry} />
                   </div>
                 )}
               </div>

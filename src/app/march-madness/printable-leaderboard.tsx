@@ -1,5 +1,6 @@
 "use client";
 
+import { CircleX, Trophy } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { LeaderboardEntry } from "./tournament-types";
@@ -113,15 +114,18 @@ export function PrintableLeaderboard({
                   <td>
                     {hidePrivatePicks ? (
                       <span className={styles.hidden}>Hidden</span>
-                    ) : (
-                      <>
+                    ) : entry.championWon ? (
+                      <strong className={styles.winningChampion}>
+                        <Trophy role="img" aria-label="Won the championship" />
                         {entry.champion}
-                        {entry.championWon
-                          ? " (Champion)"
-                          : entry.championEliminated
-                            ? " (Eliminated)"
-                            : ""}
-                      </>
+                      </strong>
+                    ) : entry.championEliminated ? (
+                      <span className={styles.eliminatedChampion}>
+                        <CircleX role="img" aria-label="Champion pick eliminated" />
+                        {entry.champion}
+                      </span>
+                    ) : (
+                      entry.champion
                     )}
                   </td>
                   <td>

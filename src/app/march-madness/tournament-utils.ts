@@ -448,6 +448,7 @@ function buildLeaderboardForOutcome(
           : false,
         championWon:
           championshipComplete &&
+          Boolean(champion && championshipWinnerId) &&
           championshipWinnerId === bracket.picks.championship,
         tiebreaker: bracket.tiebreaker_total,
         correctPicks,
