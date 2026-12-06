@@ -1,9 +1,5 @@
 import { NextResponse } from "next/server";
-import {
-  getServerAuthClient,
-  isServerAuthConfigured,
-  resolveEmailForIdentifier,
-} from "@/lib/supabase-server";
+import { getServerAuthClient } from "@/lib/supabase-server";
 
 export const runtime = "nodejs";
 
@@ -13,14 +9,15 @@ const genericResponse = {
 };
 
 export async function POST(request: Request) {
-  if (!isServerAuthConfigured()) {
+  const auth = getServerAuthClient();
+  if (!auth) {
     return NextResponse.json(
       { error: "Password recovery is temporarily unavailable." },
       { status: 503, headers: noStoreHeaders },
     );
   }
 
-  let body: { username?: unknown };
+  let body: { email?: unknown } | null;
 
   try {
     body = await request.json();
@@ -28,35 +25,29 @@ export async function POST(request: Request) {
     return NextResponse.json(genericResponse, { headers: noStoreHeaders });
   }
 
-  const username =
-    typeof body.username === "string" ? body.username.trim() : "";
+  const email =
+    typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
 
-  if (!username || username.length > 254) {
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email)) {
     return NextResponse.json(genericResponse, { headers: noStoreHeaders });
   }
 
   try {
-    const email = await resolveEmailForIdentifier(username);
-    const auth = getServerAuthClient();
-
-    if (email && auth) {
-      const redirectTo = `${new URL(request.url).origin}/reset-password`;
-      const { error } = await auth.auth.resetPasswordForEmail(email, {
-        redirectTo,
+    const redirectTo = `${new URL(request.url).origin}/reset-password`;
+    const { error } = await auth.auth.resetPasswordForEmail(email, {
+      redirectTo,
+    });
+    if (error) {
+      console.error("[auth] Recovery email request failed", {
+        message: error.message,
       });
-
-      if (error) {
-        console.error("[auth] Recovery email request failed", {
-          message: error.message,
-        });
-      }
     }
   } catch (error) {
-    console.error("[auth] Recovery lookup failed", {
+    console.error("[auth] Recovery email request failed", {
       message: error instanceof Error ? error.message : "Unknown error",
     });
   }
 
-  // Always use the same response so this endpoint does not reveal usernames.
+  // Return the same response for known and unknown addresses.
   return NextResponse.json(genericResponse, { headers: noStoreHeaders });
 }

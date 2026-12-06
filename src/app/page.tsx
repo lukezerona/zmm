@@ -27,7 +27,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [forgotOpen, setForgotOpen] = useState(false);
-  const [resetUsername, setResetUsername] = useState("");
+  const [resetEmail, setResetEmail] = useState("");
   const [resetLoading, setResetLoading] = useState(false);
   const [resetSent, setResetSent] = useState(false);
 
@@ -149,7 +149,7 @@ export default function LoginPage() {
       const response = await fetch("/api/auth/recover", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: resetUsername }),
+        body: JSON.stringify({ email: resetEmail }),
       });
 
       if (!response.ok) {
@@ -225,7 +225,7 @@ export default function LoginPage() {
                   required
                 />
               </div>
-              <button type="button" className={styles.forgotButton} onClick={() => { setForgotOpen(true); setResetSent(false); setResetUsername(username); }}>
+              <button type="button" className={styles.forgotButton} onClick={() => { setForgotOpen(true); setResetSent(false); setResetEmail(""); }}>
                 Forgot password?
               </button>
               <button type="button" className={styles.eyeButton} onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? "Hide password" : "Show password"}>
@@ -250,27 +250,28 @@ export default function LoginPage() {
               <div className={styles.successState}>
                 <CheckCircle2 size={42} />
                 <h2 id="reset-title">Check your inbox</h2>
-                <p>If an account exists for <strong>{resetUsername}</strong>, we’ll send a secure reset link.</p>
+                <p>If an account exists for <strong>{resetEmail.trim()}</strong>, we’ll send a secure reset link.</p>
                 <button type="button" onClick={() => setForgotOpen(false)}>Back to sign in</button>
               </div>
             ) : (
               <>
                 <div className={styles.modalIcon}><UserRound size={23} /></div>
                 <h2 id="reset-title">Reset your password</h2>
-                <p>Enter your username and we’ll send a secure link to the email on that account.</p>
+                <p>Enter the email address you were invited with and we’ll send you a secure reset link.</p>
                 <form onSubmit={handleReset} className={styles.resetForm}>
-                  <label htmlFor="reset-username">Username</label>
+                  <label htmlFor="reset-email">Email address</label>
                   <input
-                    id="reset-username"
-                    name="username"
-                    type="text"
-                    autoComplete="username"
+                    id="reset-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}
-                    placeholder="Enter your username"
-                    value={resetUsername}
-                    onChange={(event) => setResetUsername(event.target.value)}
+                    placeholder="Enter your email address"
+                    value={resetEmail}
+                    onChange={(event) => setResetEmail(event.target.value)}
+                    maxLength={254}
                     autoFocus
                     required
                   />
