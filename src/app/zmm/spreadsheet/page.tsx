@@ -835,24 +835,25 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
             </h2>
           </div>
           <div className={styles.toolbarRight}>
+            {/* Use document navigation for season changes, including visits through legacy redirects. */}
             {historySeasonYear === null && historyYears.length > 0 && (
-              <Link
+              <a
                 className={styles.archiveButton}
                 href={getMarchMadnessSpreadsheetPath(historyYears[0])}
               >
                 <History size={14} aria-hidden="true" />
                 Previous years
-              </Link>
+              </a>
             )}
             {historySeasonYear !== null && (
               currentSpreadsheetAvailable ? (
-                <Link
+                <a
                   className={styles.rainManButton}
                   href={getMarchMadnessSpreadsheetPath()}
                 >
                   <Trophy size={14} aria-hidden="true" />
                   Back to current
-                </Link>
+                </a>
               ) : (
                 <button
                   className={styles.rainManButton}
@@ -871,9 +872,8 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
                 <select
                   value={historySeasonYear}
                   onChange={(event) =>
-                    router.replace(
+                    window.location.replace(
                       getMarchMadnessSpreadsheetPath(Number(event.target.value)),
-                      { scroll: false },
                     )
                   }
                   disabled={refreshing}
