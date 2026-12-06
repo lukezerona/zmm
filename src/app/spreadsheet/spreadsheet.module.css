@@ -223,6 +223,41 @@
   box-shadow: 0 0 0 1px rgba(57, 188, 244, 0.16);
 }
 
+.rainManBracketName {
+  appearance: none;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #a9e2ff;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rainManBracketName:hover {
+  color: #e1f5ff;
+}
+
+.rainManBracketName:focus-visible {
+  outline: 2px solid #a9e2ff;
+  outline-offset: -2px;
+}
+
+.rainManBracketName[aria-pressed="true"] {
+  background: #493418;
+  color: #ffe4a8;
+  box-shadow: inset 0 -1px #c99738;
+  text-decoration: none;
+}
+
 .tableViewport {
   max-height: calc(100vh - 250px);
   overflow: auto;
@@ -491,6 +526,37 @@ thead .stickyCell {
   color: #46c2fa;
   font-size: 14px;
   font-weight: 950;
+}
+
+.podiumRank[data-place="1"] {
+  --medal-ink: #ffe08a;
+  --medal-fill: #4a3515;
+  --medal-border: #b48b34;
+}
+
+.podiumRank[data-place="2"] {
+  --medal-ink: #e4eff8;
+  --medal-fill: #303e4b;
+  --medal-border: #8295a8;
+}
+
+.podiumRank[data-place="3"] {
+  --medal-ink: #ffd0a9;
+  --medal-fill: #4a2d20;
+  --medal-border: #ac7450;
+}
+
+.podiumRank[data-place] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 2px 5px;
+  border: 1px solid var(--medal-border);
+  border-radius: 5px;
+  background: var(--medal-fill);
+  color: var(--medal-ink);
+  line-height: 1.2;
 }
 
 .participant strong {
@@ -774,6 +840,11 @@ thead .stickyCell {
   .mobileParticipantStats b {
     color: #eef9fd;
     font-size: 9px;
+  }
+
+  .mobileParticipantStats .podiumRank[data-place] {
+    padding: 1px 3px;
+    color: var(--medal-ink);
   }
 
   .participant .mobileParticipantStats .mobileTiebreakStat {

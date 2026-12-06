@@ -6,8 +6,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   CloudRain,
+  Crown,
   History,
   LoaderCircle,
+  Medal,
   Printer,
   RefreshCw,
   ShieldCheck,
@@ -141,6 +143,7 @@ export default function SpreadsheetPage() {
   const [historyYears, setHistoryYears] = useState<number[]>([]);
   const [rainManEnabled, setRainManEnabled] = useState(false);
   const [rainManSelections, setRainManSelections] = useState<PickMap>({});
+  const [rainManSourceId, setRainManSourceId] = useState("");
   const [rainManTiebreaker, setRainManTiebreaker] = useState("");
   const [printingSpreadsheet, setPrintingSpreadsheet] = useState(false);
   const mountedRef = useRef(true);
@@ -671,6 +674,7 @@ export default function SpreadsheetPage() {
     if (officialLeaderboard.championshipComplete) return;
     setRainManEnabled((enabled) => !enabled);
     setRainManSelections({});
+    setRainManSourceId("");
     setRainManTiebreaker("");
   }
 
@@ -699,6 +703,7 @@ export default function SpreadsheetPage() {
     setRefreshing(true);
     setRainManEnabled(false);
     setRainManSelections({});
+    setRainManSourceId("");
     setRainManTiebreaker("");
     try {
       const loaded = await loadSpreadsheet(year);
@@ -725,6 +730,26 @@ export default function SpreadsheetPage() {
         [matchupId]: entryId,
       }),
     );
+  }
+
+  function toggleRainManBracket(bracketId: string) {
+    const source = bracketById.get(bracketId);
+    if (!rainManActive || !model || !source) return;
+
+    if (rainManSourceId === bracketId) {
+      setRainManSourceId("");
+      setRainManSelections({});
+      return;
+    }
+
+    const projected = buildProjectedPicks(model, games, source.picks);
+    const eligiblePicks = Object.entries(source.picks).filter(
+      ([matchupId, entryId]) =>
+        !officialResultByMatchup.has(matchupId) && projected[matchupId] === entryId,
+    );
+
+    setRainManSourceId(bracketId);
+    setRainManSelections(Object.fromEntries(eligiblePicks));
   }
 
   async function signOut() {
@@ -1202,6 +1227,8 @@ export default function SpreadsheetPage() {
               {leaderboard.rows.map((row) => {
                 const bracket = bracketById.get(row.bracketId);
                 const isCurrentUser = row.ownerUserId === userId;
+                const podiumPlace = row.rank >= 1 && row.rank <= 3 ? row.rank : undefined;
+                const RankIcon = row.rank === 1 ? Crown : Medal;
 
                 return (
                   <tr
@@ -1211,7 +1238,12 @@ export default function SpreadsheetPage() {
                     <td
                       className={`${styles.stickyCell} ${styles.rankCell} ${styles.rank}`}
                     >
-                      {row.rank}
+                      {podiumPlace ? (
+                        <span className={styles.podiumRank} data-place={podiumPlace}>
+                          <RankIcon size={13} aria-hidden="true" />
+                          {row.rank}
+                        </span>
+                      ) : row.rank}
                     </td>
                     <th
                       className={`${styles.stickyCell} ${styles.nameCell}`}
@@ -1219,7 +1251,20 @@ export default function SpreadsheetPage() {
                     >
                       <div className={styles.participant}>
                         <strong>
-                          {row.displayName}
+                          {rainManActive && bracket ? (
+                            <button
+                              type="button"
+                              className={styles.rainManBracketName}
+                              aria-label={`${row.displayName} (@${row.username})`}
+                              aria-pressed={rainManSourceId === row.bracketId}
+                              title={rainManSourceId === row.bracketId
+                                ? "Clear these predictions"
+                                : "Load this bracket’s picks"}
+                              onClick={() => toggleRainManBracket(row.bracketId)}
+                            >
+                              {row.displayName}
+                            </button>
+                          ) : row.displayName}
                           {isCurrentUser && (
                             <span className={styles.youBadge}>You</span>
                           )}
@@ -1227,7 +1272,13 @@ export default function SpreadsheetPage() {
                         <span>@{row.username}</span>
                         <div className={styles.mobileParticipantStats}>
                           <span>
-                            Rank <b>#{row.rank}</b>
+                            Rank{" "}
+                            {podiumPlace ? (
+                              <b className={styles.podiumRank} data-place={podiumPlace}>
+                                <RankIcon size={10} aria-hidden="true" />
+                                #{row.rank}
+                              </b>
+                            ) : <b>#{row.rank}</b>}
                           </span>
                           <span>
                             Points <b>{row.points}</b>
