@@ -8,6 +8,7 @@ import {
   Printer,
   Trophy,
 } from "lucide-react";
+import { OverflowName } from "./overflow-name";
 import { PrintableLeaderboard } from "./printable-leaderboard";
 import { LeaderboardEntry } from "./tournament-types";
 import { useMobileTournamentViewport } from "./use-mobile-tournament-viewport";
@@ -126,12 +127,14 @@ export function Leaderboard({
                 </td>
                 <td className={styles.playerTableIdentity}>
                   <strong className={paymentDue ? styles.paymentDueName : ""}>
-                    {entry.displayName}
+                    <OverflowName text={entry.displayName} />
                     {isCurrentPlayer && (
                       <span className={styles.youBadge}>You</span>
                     )}
                   </strong>
-                  <span className={styles.username}>@{entry.username}</span>
+                  <span className={styles.username}>
+                    <OverflowName text={`@${entry.username}`} />
+                  </span>
                 </td>
                 <td className={styles.tablePoints}>{entry.points}</td>
                 <td>{entry.points + entry.possiblePointsRemaining}</td>
@@ -155,7 +158,7 @@ export function Leaderboard({
                         }`}
                       >
                         <Trophy size={14} aria-hidden="true" />
-                        {entry.champion}
+                        <OverflowName text={entry.champion} />
                       </span>
                       {entry.championWon && (
                         <span className={styles.championWonLabel}>
@@ -232,12 +235,14 @@ export function Leaderboard({
                   <strong
                     className={paymentDue ? styles.paymentDueName : ""}
                   >
-                    {entry.displayName}
+                    <OverflowName text={entry.displayName} />
                     {isCurrentPlayer && (
                       <span className={styles.youBadge}>You</span>
                     )}
                   </strong>
-                  <span className={styles.username}>@{entry.username}</span>
+                  <span className={styles.username}>
+                    <OverflowName text={`@${entry.username}`} />
+                  </span>
                 </div>
                 <div className={styles.pointsSummary}>
                   <span>Points</span>
@@ -263,7 +268,7 @@ export function Leaderboard({
                       }`}
                     >
                       <Trophy size={14} aria-hidden="true" />
-                      {entry.champion}
+                      <OverflowName text={entry.champion} />
                     </span>
                     {entry.championWon && (
                       <span className={styles.championWonLabel}>

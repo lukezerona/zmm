@@ -1,0 +1,57 @@
+.viewport {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewport:focus-visible {
+  outline-offset: -1px;
+}
+
+.fullNameHint {
+  position: fixed;
+  z-index: 100;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border: 1px solid #2a5d76;
+  border-radius: 6px;
+  background: #091e2c;
+  color: #edf7fb;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+@media print {
+  .fullNameHint {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .viewport[data-clipped]:is(:hover, :focus-visible) {
+    text-overflow: clip;
+    text-align: start;
+  }
+
+  .viewport[data-clipped]:is(:hover, :focus-visible) > .text {
+    display: inline-block;
+    width: max-content;
+    animation: reveal var(--name-scroll-duration) linear 300ms both;
+  }
+}
+
+@keyframes reveal {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(var(--name-scroll-offset));
+  }
+}

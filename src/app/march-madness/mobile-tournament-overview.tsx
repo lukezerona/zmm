@@ -3,6 +3,7 @@
 import { ChevronRight, Radio, RefreshCw, Trophy } from "lucide-react";
 import { useMemo } from "react";
 import { TournamentModel } from "../bracket/bracket-types";
+import { OverflowName } from "./overflow-name";
 import {
   buildMasterTeamOrder,
   MasterGameCard,
@@ -105,11 +106,12 @@ function StandingPreviewRow({
       <span className={styles.mobileStandingRank}>{entry.rank}</span>
       <div className={styles.mobileStandingIdentity}>
         <strong className={paymentDue ? styles.paymentDueName : ""}>
-          {entry.displayName}
+          <OverflowName text={entry.displayName} />
         </strong>
         <span>
-          @{entry.username}
-          {isCurrentUser ? " · You" : ""}
+          <OverflowName
+            text={`@${entry.username}${isCurrentUser ? " · You" : ""}`}
+          />
         </span>
       </div>
       <div className={styles.mobileStandingPoints}>

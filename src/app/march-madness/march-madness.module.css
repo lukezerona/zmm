@@ -1189,6 +1189,7 @@
 
 .championPick {
   min-width: 0;
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -1198,6 +1199,7 @@
 }
 
 .championPick svg {
+  flex: 0 0 auto;
   color: #39bffb;
 }
 
@@ -1416,11 +1418,11 @@
 }
 
 .playerTableIdentity strong {
-  display: block;
+  display: flex;
+  align-items: center;
   color: #f3f9fc;
   font-size: 14px;
   line-height: 1.15;
-  overflow-wrap: anywhere;
 }
 
 .playerTableIdentity .paymentDueName {
@@ -1488,6 +1490,11 @@
   padding: 2px 4px;
 }
 
+.playerTableIdentity .youBadge,
+.playerIdentity .youBadge {
+  flex: 0 0 auto;
+}
+
 .playerTableIdentity .username {
   margin-top: 2px;
 }
@@ -1510,7 +1517,6 @@
   justify-content: center;
   gap: 4px;
   line-height: 1.15;
-  overflow-wrap: anywhere;
 }
 
 .tableChampionCell .championPick svg {
@@ -1598,6 +1604,7 @@
 }
 
 .scoreRow {
+  position: relative;
   min-height: 36px;
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr) 22px;
@@ -1899,7 +1906,7 @@
 
 .championshipSlot > .pickCard .pickRow {
   min-height: 58px;
-  grid-template-columns: 30px minmax(0, 1fr) 20px;
+  --pick-seed-width: 30px;
   padding-inline: 9px;
 }
 
@@ -1916,9 +1923,12 @@
 }
 
 .pickRow {
+  position: relative;
   min-height: 42px;
   display: grid;
-  grid-template-columns: 25px minmax(0, 1fr) 18px;
+  grid-template-columns: var(--pick-seed-width, 22px) minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
   align-items: center;
   gap: 3px;
   padding: 6px 5px;
@@ -1934,6 +1944,18 @@
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Hovering the seed or score should reveal the name too. */
+.scoreRow [data-clipped]::before,
+.pickRow [data-clipped]::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.pickRow:has(.pickResultIcon) [data-clipped]::before {
+  inset-inline-end: 22px;
 }
 
 .selectedPick {
@@ -1969,11 +1991,16 @@
 .pickResultIcon {
   display: grid;
   place-items: center;
-  color: #45dfa0;
+  color: #ff7187;
 }
 
-.incorrectPick .pickResultIcon {
-  color: #ff7187;
+.pickResultText {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .awaitingPick {
@@ -2609,8 +2636,8 @@
     min-width: 0;
   }
 
-  .mobileStandingIdentity strong,
-  .mobileStandingIdentity span {
+  .mobileStandingIdentity > strong,
+  .mobileStandingIdentity > span {
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2621,7 +2648,7 @@
     font-size: 14px;
   }
 
-  .mobileStandingIdentity span {
+  .mobileStandingIdentity > span {
     margin-top: 3px;
     color: #648090;
     font-size: 10px;
@@ -2962,7 +2989,7 @@
 
   .mobileTournamentMatchupList .pickRow {
     min-height: 47px;
-    grid-template-columns: 31px minmax(0, 1fr) 24px;
+    --pick-seed-width: 31px;
     padding: 7px 9px;
   }
 

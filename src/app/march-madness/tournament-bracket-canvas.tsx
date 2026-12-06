@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, CircleX, Radio, Trophy } from "lucide-react";
+import { CircleX, Radio, Trophy } from "lucide-react";
 import {
   BracketEntry,
   BracketMatchup,
@@ -9,6 +9,7 @@ import {
   Region,
   TournamentModel,
 } from "../bracket/bracket-types";
+import { OverflowName } from "./overflow-name";
 import { TournamentGame } from "./tournament-types";
 import { buildMasterGameIndex } from "./tournament-utils";
 import styles from "./march-madness.module.css";
@@ -117,6 +118,7 @@ export function MasterGameCard({
   teamOrder,
   projectedOptions,
   predictedWinnerEntryId,
+  hideTbdTeamNames = false,
 }: {
   matchupId: string;
   roundNumber: number;
@@ -124,6 +126,7 @@ export function MasterGameCard({
   teamOrder: Map<string, number>;
   projectedOptions?: [BracketEntry | null, BracketEntry | null];
   predictedWinnerEntryId?: string;
+  hideTbdTeamNames?: boolean;
 }) {
   const live = Boolean(game && game.status_state === "in" && !game.completed);
   const upcoming = Boolean(game && !game.completed && !live);
@@ -223,6 +226,8 @@ export function MasterGameCard({
         )}
       </div>
       {displayedTeams.map((team) => {
+        const hideTeamDetails =
+          hideTbdTeamNames && team.name.trim().toUpperCase() === "TBD";
         const predictedWinner =
           !game?.completed &&
           Boolean(
@@ -252,9 +257,15 @@ export function MasterGameCard({
             }`}
             key={team.id}
           >
-            <span className={styles.seed}>{team.seed ?? "\u2014"}</span>
-            <strong>{team.name}</strong>
-            <b>{team.score ?? "\u2014"}</b>
+            <span className={styles.seed}>
+              {hideTeamDetails ? null : (team.seed ?? "\u2014")}
+            </span>
+            <strong>
+              {!hideTeamDetails && team.name ? (
+                <OverflowName text={team.name} />
+              ) : null}
+            </strong>
+            <b>{hideTeamDetails ? null : (team.score ?? "\u2014")}</b>
           </div>
         );
       })}
@@ -303,15 +314,11 @@ export function PlayerPickCard({
             key={entry.id}
           >
             <span className={styles.seed}>#{entry.seed}</span>
-            <strong>{entry.name}</strong>
+            <strong>
+              <OverflowName text={entry.name} />
+            </strong>
             {correct && (
-              <span
-                className={styles.pickResultIcon}
-                aria-label="Correct pick"
-                title="Correct pick"
-              >
-                <CircleCheck size={15} aria-hidden="true" />
-              </span>
+              <span className={styles.pickResultText}>Correct pick</span>
             )}
             {incorrect && (
               <span
@@ -400,6 +407,7 @@ function RegionBracket({
                     roundNumber={matchup.roundNumber}
                     game={gameIndex.get(matchup.id)}
                     teamOrder={teamOrder}
+                    hideTbdTeamNames
                     projectedOptions={
                       view.fieldOnly && matchup.roundNumber === 1
                         ? matchup.options
@@ -484,6 +492,7 @@ export function TournamentBracketCanvas({
         roundNumber={matchup.roundNumber}
         game={gameIndex.get(matchup.id)}
         teamOrder={teamOrder}
+        hideTbdTeamNames
       />
     ) : (
       <PlayerPickCard
