@@ -914,43 +914,45 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
                 Rain Man
               </button>
             )}
-            <div className={styles.legend} aria-label="Pick result legend">
-              <span><i className={styles.correctKey} />Correct</span>
-              <span><i className={styles.incorrectKey} />Incorrect</span>
-              <span><i className={styles.pendingKey} />Pending</span>
+            <div className={styles.toolbarStatus}>
+              <div className={styles.legend} aria-label="Pick result legend">
+                <span><i className={styles.correctKey} />Correct</span>
+                <span><i className={styles.incorrectKey} />Incorrect</span>
+                <span><i className={styles.pendingKey} />Pending</span>
+              </div>
+              <div className={styles.refreshStatus} aria-live="polite">
+                <strong>
+                  {refreshing
+                    ? "Updating…"
+                    : historySeasonYear === null
+                      ? "Live updates connected"
+                      : "Archived results"}
+                </strong>
+                {lastUpdated && (
+                  <span>
+                    Updated{" "}
+                    {lastUpdated.toLocaleTimeString([], {
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                )}
+              </div>
+              <button
+                className={styles.refreshButton}
+                type="button"
+                aria-label="Refresh"
+                onClick={() => void runRefresh(true)}
+                disabled={refreshing}
+              >
+                <RefreshCw
+                  className={refreshing ? styles.spinner : undefined}
+                  size={14}
+                  aria-hidden="true"
+                />
+                <span className={styles.actionLabel}>Refresh</span>
+              </button>
             </div>
-            <div className={styles.refreshStatus} aria-live="polite">
-              <strong>
-                {refreshing
-                  ? "Updating…"
-                  : historySeasonYear === null
-                    ? "Live updates connected"
-                    : "Archived results"}
-              </strong>
-              {lastUpdated && (
-                <span>
-                  Updated{" "}
-                  {lastUpdated.toLocaleTimeString([], {
-                    hour: "numeric",
-                    minute: "2-digit",
-                  })}
-                </span>
-              )}
-            </div>
-            <button
-              className={styles.refreshButton}
-              type="button"
-              aria-label="Refresh"
-              onClick={() => void runRefresh(true)}
-              disabled={refreshing}
-            >
-              <RefreshCw
-                className={refreshing ? styles.spinner : undefined}
-                size={14}
-                aria-hidden="true"
-              />
-              <span className={styles.actionLabel}>Refresh</span>
-            </button>
           </div>
         </div>
 
