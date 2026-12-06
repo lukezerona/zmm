@@ -1,4 +1,4 @@
-# ZMM Supabase email templates
+# Zerona Games account email templates
 
 These templates are designed for Supabase Auth with email-safe table layouts and inline styles. No paid email service is required, but Supabase's default sender is only suitable for testing with project-team email addresses.
 
@@ -17,10 +17,10 @@ Open each HTML file, copy its complete contents, and paste it into the template'
 
 ## Important logo setup
 
-The templates load the existing logo from the stable public production URL:
+Deploy the Zerona Games logo asset and verify that its public URL loads before applying these templates in Supabase:
 
 ```text
-https://zeronagames.vercel.app/zmm-logo.png
+https://zeronagames.vercel.app/zerona-games-logo-v1.png
 ```
 
 Using an absolute public URL keeps the logo working when the development project's **Site URL** is `localhost`. If the production domain changes, update this URL in all four templates.
@@ -30,10 +30,10 @@ Using an absolute public URL keeps the logo working when the development project
 1. Confirm that your deployed Vercel URL is the Supabase Site URL.
 2. Confirm that `https://YOUR-VERCEL-DOMAIN.vercel.app/reset-password` is in the redirect allow list.
 3. Confirm that `https://YOUR-VERCEL-DOMAIN.vercel.app/accept-invite` is in the redirect allow list.
-4. Send a password reset to your own username from the ZMM login page.
+4. Request a password reset with your account email address from the ZMM sign-in page.
 5. Check the message on both a phone and desktop email client.
 6. Click the button and confirm that it opens the ZMM new-password page.
-7. Use **Authentication → Users → Invite user** with your regular email address. Do not add a `+` suffix.
+7. Use **Authentication → Users → Invite user** with your account email address.
 8. Accept the invite and confirm that ZMM opens the username and password setup page.
 
 The `{{ .ConfirmationURL }}` placeholder is a Supabase template variable. Do not replace it with a fixed value.

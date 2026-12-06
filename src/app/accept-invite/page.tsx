@@ -9,7 +9,7 @@ import {
   LockKeyhole,
   UserRound,
 } from "lucide-react";
-import { GamesWordmark } from "@/components/game-branding";
+import { ZeronaGamesLogo } from "@/components/game-branding";
 import { RETURN_TO_SIGN_IN_SESSION_KEY } from "@/lib/auth-navigation";
 import { supabase } from "@/lib/supabase";
 import { getTournamentLifecycle, tournamentDestination } from "@/lib/tournament-lifecycle";
@@ -160,7 +160,7 @@ export default function AcceptInvitePage() {
           </button>
         )}
 
-        <GamesWordmark className={styles.wordmark} />
+        <ZeronaGamesLogo className={styles.logo} />
 
         {checking ? (
           <div className={styles.checking}>

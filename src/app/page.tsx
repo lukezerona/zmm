@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Eye, EyeOff, LoaderCircle, LockKeyhole, UserRound, X } from "lucide-react";
-import { GamesWordmark } from "@/components/game-branding";
+import { ZeronaGamesLogo } from "@/components/game-branding";
 import { RETURN_TO_SIGN_IN_SESSION_KEY } from "@/lib/auth-navigation";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import {
@@ -170,7 +170,7 @@ export default function LoginPage() {
   if (checkingSession && isSupabaseConfigured) {
     return (
       <main className={styles.sessionCheck} aria-label="Loading Zerona Games">
-        <GamesWordmark className={styles.loadingWordmark} />
+        <ZeronaGamesLogo className={styles.loadingLogo} />
       </main>
     );
   }
@@ -181,7 +181,7 @@ export default function LoginPage() {
       <div className={styles.ambientTwo} />
       <section className={`${styles.shell} ${revealed ? styles.revealed : ""}`} aria-label={revealed ? "Zerona Games sign in" : "Zerona Games"}>
         <div className={styles.brandPanel}>
-          <GamesWordmark />
+          <ZeronaGamesLogo />
         </div>
 
         <div className={styles.formPanel} aria-hidden={!revealed}>

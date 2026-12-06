@@ -1,18 +1,8 @@
-.wordmark {
+.gamesLogo {
   display: block;
-  color: #f5f8fa;
-  font-size: var(--wordmark-size, clamp(2rem, 6vw, 3.5rem));
-  font-weight: 900;
-  letter-spacing: -.055em;
-  line-height: .96;
-  text-align: center;
-  text-transform: uppercase;
-}
-
-.wordmark > span {
-  display: block;
-  margin-top: .12em;
-  color: #45bdff;
+  width: min(100%, var(--games-logo-width, 400px));
+  height: auto;
+  margin-inline: auto;
 }
 
 .brand {

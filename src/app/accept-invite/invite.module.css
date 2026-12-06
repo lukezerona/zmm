@@ -21,8 +21,8 @@
   box-shadow: 0 30px 100px rgba(0, 0, 0, .58);
 }
 
-.wordmark {
-  --wordmark-size: 2rem;
+.logo {
+  --games-logo-width: 300px;
   margin: 0 auto 30px;
 }
 

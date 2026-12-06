@@ -102,7 +102,7 @@ function renderWithHooks(file, imports, globals = {}) {
   const Component = load(file, {
     react, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "next/image": { default: "image" },
-    "@/components/game-branding": { GamesWordmark: "games-wordmark", ZmmHeaderBrand: "zmm-header-brand" },
+    "@/components/game-branding": { ZeronaGamesLogo: "zerona-games-logo", ZmmHeaderBrand: "zmm-header-brand" },
     "@/lib/tournament-navigation": tournamentNavigation,
     ...imports,
   }, globals).default;
@@ -374,6 +374,25 @@ test("the game switch renders inside the header across March Madness views", () 
     const source = fs.readFileSync(new URL("../src/app/" + file, import.meta.url), "utf8");
     const header = source.match(/<header\b[\s\S]*?<\/header>/)?.[0];
     assert.match(header ?? "", /<ZmmHeaderBrand\b/, file);
+  }
+});
+
+test("the shared account screens use the Zerona Games logo", () => {
+  const jsx = (type, props) => ({ type, props });
+  const { ZeronaGamesLogo } = load("src/components/game-branding.tsx", {
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    react: {},
+    "next/link": { default: "link" },
+    "next/image": { default: "image" },
+    "@/lib/tournament-navigation": tournamentNavigation,
+  });
+  const logo = ZeronaGamesLogo({});
+  assert.equal(logo.type, "image");
+  assert.equal(logo.props.alt, "Zerona Games");
+  assert.ok(fs.existsSync(new URL(`../public${logo.props.src}`, import.meta.url)));
+  for (const file of ["page.tsx", "accept-invite/page.tsx", "reset-password/page.tsx"]) {
+    const source = fs.readFileSync(new URL(`../src/app/${file}`, import.meta.url), "utf8");
+    assert.match(source, /<ZeronaGamesLogo\b/, file);
   }
 });
 

@@ -12,11 +12,17 @@ const games: readonly { id: string; label: string; href?: string }[] = [
   { id: "bowl-games", label: "Bowl Games" },
 ];
 
-export function GamesWordmark({ className }: { className?: string }) {
+export function ZeronaGamesLogo({ className }: { className?: string }) {
   return (
-    <span className={[styles.wordmark, className].filter(Boolean).join(" ")}>
-      Zerona <span>Games</span>
-    </span>
+    <Image
+      className={[styles.gamesLogo, className].filter(Boolean).join(" ")}
+      src="/zerona-games-logo-v1.png"
+      alt="Zerona Games"
+      width={1920}
+      height={819}
+      sizes="(max-width: 500px) calc(100vw - 64px), 400px"
+      loading="eager"
+    />
   );
 }
 

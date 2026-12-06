@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, LoaderCircle, LockKeyhole } from "lucide-react";
-import { GamesWordmark } from "@/components/game-branding";
+import { ZeronaGamesLogo } from "@/components/game-branding";
 import { supabase } from "@/lib/supabase";
 import styles from "./reset.module.css";
 
@@ -39,7 +39,7 @@ export default function ResetPasswordPage() {
   return (
     <main className={styles.page}>
       <section className={styles.card}>
-        <GamesWordmark className={styles.wordmark} />
+        <ZeronaGamesLogo className={styles.logo} />
         {complete ? (
           <div className={styles.complete}><CheckCircle2 size={44} /><h1>Password updated</h1><p>You’re all set. Return to Zerona Games and sign in with your new password.</p><button type="button" onClick={() => router.push("/")}>Return to sign in</button></div>
         ) : (
