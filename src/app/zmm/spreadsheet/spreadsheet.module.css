@@ -175,6 +175,9 @@
 }
 
 .printButton {
+  width: 36px;
+  flex: none;
+  padding: 0;
   border-color: #245d7a;
   color: #a9d9ed;
 }

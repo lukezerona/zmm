@@ -7,7 +7,6 @@ import {
   useEffect,
   useMemo,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -84,14 +83,6 @@ type TournamentLaunchStatus = {
   familyPreview: LaunchEmailPreview | null;
 };
 
-function subscribeToReturnDestination() {
-  return () => undefined;
-}
-
-function getReturnTo() {
-  return new URLSearchParams(window.location.search).get("returnTo");
-}
-
 function draftFromBracket(bracket: CommissionerBracket): PaymentDraft {
   return {
     isPaid: bracket.isPaid,
@@ -110,7 +101,7 @@ function paidDate(value: string | null) {
   }).format(new Date(value));
 }
 
-export default function CommissionerPage() {
+export function CommissionerPanel({ returnTo }: { returnTo?: string | string[] }) {
   const router = useRouter();
   const [brackets, setBrackets] = useState<CommissionerBracket[]>([]);
   const [drafts, setDrafts] = useState<Record<string, PaymentDraft>>({});
@@ -128,11 +119,6 @@ export default function CommissionerPage() {
   const [launchSending, setLaunchSending] = useState(false);
   const [launchMessage, setLaunchMessage] = useState("");
   const [showLaunchPreview, setShowLaunchPreview] = useState(false);
-  const returnTo = useSyncExternalStore(
-    subscribeToReturnDestination,
-    getReturnTo,
-    () => null,
-  );
   const returnDestination = resolveCommissionerReturnDestination(returnTo);
 
   const accessToken = useCallback(async () => {
@@ -283,7 +269,8 @@ export default function CommissionerPage() {
         !normalizedQuery ||
         bracket.displayName.toLowerCase().includes(normalizedQuery) ||
         bracket.username.toLowerCase().includes(normalizedQuery) ||
-        bracket.email?.toLowerCase().includes(normalizedQuery);
+        bracket.email?.toLowerCase().includes(normalizedQuery) ||
+        String(bracket.seasonYear).includes(normalizedQuery);
       return matchesFilter && Boolean(matchesQuery);
     });
   }, [brackets, filter, query]);
@@ -479,7 +466,7 @@ export default function CommissionerPage() {
       <main className={styles.loading}>
         <ShieldCheck size={42} />
         <strong>Commissioner access required</strong>
-        <span>This screen is only available to the ZMM commissioner.</span>
+        <span>This screen is only available to the commissioner.</span>
         <Link href={returnDestination.href}>
           Return to {returnDestination.label}
         </Link>
@@ -495,7 +482,7 @@ export default function CommissionerPage() {
           alt="Zerona March Madness"
           width={855}
           height={483}
-          priority
+          preload
         />
         <div className={styles.headerActions}>
           <Link href={returnDestination.href}>

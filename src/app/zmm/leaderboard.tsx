@@ -3,7 +3,7 @@
 import { CircleX, Crown, Medal, Printer, Trophy } from "lucide-react";
 import type { ReactNode } from "react";
 import { OverflowName } from "./overflow-name";
-import { PrintableLeaderboard } from "./printable-leaderboard";
+import { PrintableLeaderboard, printLeaderboardSheet } from "./printable-leaderboard";
 import { LeaderboardEntry } from "./tournament-types";
 import { useMobileTournamentViewport } from "./use-mobile-tournament-viewport";
 import styles from "./march-madness.module.css";
@@ -43,6 +43,7 @@ function ChampionPick({ entry }: { entry: LeaderboardEntry }) {
 export function Leaderboard({
   headingLabel,
   updateDetails,
+  refreshAction,
   actions,
   rows,
   currentUserId,
@@ -52,6 +53,7 @@ export function Leaderboard({
 }: {
   headingLabel: string;
   updateDetails?: ReactNode;
+  refreshAction?: ReactNode;
   actions?: ReactNode;
   rows: LeaderboardEntry[];
   currentUserId: string;
@@ -65,51 +67,47 @@ export function Leaderboard({
     rows.some(
       (entry) => paymentStatusByBracket.get(entry.bracketId) !== true,
     );
-
-  function printLeaderboard() {
-    const printClass = "zmm-printing-leaderboard";
-    let cleanupTimer = 0;
-    const cleanup = () => {
-      window.clearTimeout(cleanupTimer);
-      document.body.classList.remove(printClass);
-      window.removeEventListener("afterprint", cleanup);
-    };
-
-    document.body.classList.add(printClass);
-    window.addEventListener("afterprint", cleanup, { once: true });
-    cleanupTimer = window.setTimeout(cleanup, 60_000);
-    window.requestAnimationFrame(() => window.print());
-  }
+  const status = updateDetails && (
+    <div className={styles.updateDetails}>{updateDetails}</div>
+  );
+  const printButton = (
+    <button
+      type="button"
+      className={styles.leaderboardInlinePrintButton}
+      onClick={printLeaderboardSheet}
+      aria-label="Print leaderboard"
+      title="Print leaderboard"
+    >
+      <Printer size={15} aria-hidden="true" />
+    </button>
+  );
 
   return (
     <div className={styles.leaderboardBlock}>
-      <div className={styles.leaderboardToolbar}>
+      <div className={`${styles.leaderboardToolbar} ${refreshAction ? styles.leaderboardInlineToolbar : ""}`}>
         <div className={styles.leaderboardSidebarHeading}>
           <div className={styles.leaderboardTitle}>
             <span>{headingLabel}</span>
             <h2>Leaderboard</h2>
           </div>
-          {(updateDetails || actions) && (
+          {(updateDetails || actions || refreshAction) && (
             <div className={styles.updated}>
-              {updateDetails && (
-                <div className={styles.updateDetails}>{updateDetails}</div>
-              )}
-              {actions && (
-                <div className={styles.leaderboardActions}>{actions}</div>
+              {refreshAction ? (
+                <div className={styles.leaderboardLiveControls}>
+                  {status}
+                  {refreshAction}
+                </div>
+              ) : status}
+              {(actions || refreshAction) && (
+                <div className={styles.leaderboardActions}>
+                  {refreshAction && printButton}
+                  {actions}
+                </div>
               )}
             </div>
           )}
         </div>
-        <div className={styles.leaderboardPrintBar}>
-          <button
-            type="button"
-            onClick={printLeaderboard}
-            aria-label="Print leaderboard"
-          >
-            <Printer size={15} aria-hidden="true" />
-            <span>Print leaderboard</span>
-          </button>
-        </div>
+        {!refreshAction && <div className={styles.leaderboardPrintBar}>{printButton}</div>}
         {hasPaymentDue && (
           <div
             className={styles.paymentLegend}

@@ -18,6 +18,10 @@
   background: #0a1e2a;
 }
 
+.brand:has(.trigger[aria-expanded="true"]) img {
+  mix-blend-mode: lighten;
+}
+
 .brand img {
   display: block;
   width: 108px;

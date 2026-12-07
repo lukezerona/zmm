@@ -782,7 +782,7 @@
   min-width: 0;
 }
 
-.desktopGameDayHeading span {
+.desktopGameDayHeading > div > span {
   color: #35c0ff;
   font-size: 10px;
   font-weight: 900;
@@ -793,6 +793,23 @@
   margin-top: 3px;
   font-size: clamp(18px, 1.7vw, 25px);
   letter-spacing: -0.035em;
+}
+
+.gameDayDateLine {
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 1.5vw, 18px);
+}
+
+.gameDayDateLine > :is(h1, h2) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gameDayDateLine > time {
+  flex: none;
+  max-width: 56%;
+  margin-block-start: 3px;
 }
 
 .desktopGameDayControls {
@@ -1010,6 +1027,12 @@
   font-weight: 750;
 }
 
+.updated .leaderboardRefreshButton {
+  width: 36px;
+  flex: 0 0 36px;
+  padding: 0;
+}
+
 .updated button:disabled {
   cursor: default;
   opacity: 0.65;
@@ -1024,6 +1047,30 @@
   display: flex;
   align-items: center;
   gap: 7px;
+}
+
+.leaderboardLiveControls {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.leaderboardInlineToolbar .leaderboardSidebarHeading {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 4px;
+}
+
+.leaderboardInlineToolbar .leaderboardSidebarHeading .updated {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
+
+.leaderboardInlineToolbar .paymentLegend {
+  margin-bottom: 4px;
 }
 
 .showLeaderboardBar {
@@ -1417,13 +1464,14 @@
   margin: 0 2px 8px;
 }
 
-.leaderboardPrintBar button {
-  min-height: 34px;
+.leaderboardPrintBar button,
+.updated .leaderboardInlinePrintButton {
+  width: 36px;
+  height: 36px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 0 10px;
+  padding: 0;
   border: 1px solid #245d7a;
   border-radius: 9px;
   color: #a9d9ed;
@@ -1433,7 +1481,8 @@
   cursor: pointer;
 }
 
-.leaderboardPrintBar button:hover {
+.leaderboardPrintBar button:hover,
+.updated .leaderboardInlinePrintButton:hover {
   border-color: #43c8ff;
   color: #ffffff;
 }
@@ -1725,8 +1774,23 @@
   font-size: 20px;
 }
 
+.bracketViewerToolbar .bracketResultsTitle {
+  font-size: clamp(23px, 2.15vw, 32px);
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+@media (min-width: 761px) {
+  .bracketViewerToolbar > div:has(> .bracketResultsTitle) {
+    align-self: center;
+  }
+}
+
 .bracketViewerToolbar select {
-  min-width: 250px;
+  width: 250px;
+  min-width: 0;
+  max-width: 100%;
   height: 42px;
   padding: 0 38px 0 12px;
   border: 1px solid #286684;
@@ -1749,15 +1813,19 @@
   flex-direction: row !important;
   align-items: end;
   gap: 10px !important;
+  min-width: 0;
 }
 
+.bracketViewerControls label { min-width: 0; }
+
 .printBracketButton {
+  width: 42px;
   height: 42px;
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 0 14px;
+  padding: 0;
   border: 1px solid #245d7a;
   border-radius: 9px;
   color: #a8ddf5;
@@ -2216,14 +2284,7 @@
     width: 100%;
   }
 
-  .bracketViewerControls {
-    align-items: stretch;
-    flex-direction: column !important;
-  }
-
-  .printBracketButton {
-    width: 100%;
-  }
+  .bracketViewerControls label { flex: 1; }
 
   .bracketCanvas {
     display: flex;
@@ -2304,20 +2365,23 @@
     justify-content: flex-end;
   }
 
-  .leaderboardRefreshButton {
-    width: 36px;
-    flex: 0 0 36px;
-    gap: 0;
-    padding-inline: 0 !important;
+  .leaderboardInlineToolbar {
+    gap: 4px 8px;
+    margin-bottom: 4px;
+  }
+
+  .leaderboardInlineToolbar .leaderboardLiveControls {
+    grid-area: 2 / 1 / 3 / 3;
+  }
+
+  .leaderboardInlineToolbar .paymentLegend {
+    grid-area: 3 / 1 / 4 / -1;
+    margin: 0;
   }
 
   .leaderboardRefreshButton > svg {
     position: relative;
     left: 1px;
-  }
-
-  .leaderboardRefreshButton span {
-    display: none;
   }
 
   .mobileTournamentTabs {
@@ -2371,13 +2435,13 @@
     display: none;
   }
 
-  .page > .historySummary {
+  .summaryGrid.historySummary {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
   }
 
-  .page > .historySummary > article {
+  .historySummary > article {
     position: relative;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
@@ -2388,7 +2452,7 @@
   }
 
   /* Hide the captions visually; keep them available to screen readers. */
-  .page > .historySummary > article > span {
+  .historySummary > article > span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -2397,7 +2461,7 @@
     white-space: nowrap;
   }
 
-  .page > .historySummary > article > strong {
+  .historySummary > article > strong {
     width: 100%;
     font-size: clamp(11px, 3.2vw, 14px);
     line-height: 1.15;
@@ -2478,8 +2542,8 @@
     min-width: 0;
   }
 
-  .mobileOverviewHeading span,
-  .mobilePreviewHeading span {
+  .mobileOverviewHeading > div > span,
+  .mobilePreviewHeading > div > span {
     color: #31baff;
     font-size: 9px;
     font-weight: 950;
@@ -2822,17 +2886,6 @@
     grid-area: 1 / 3;
     align-self: start;
     margin: 0;
-  }
-
-  .leaderboardPrintBar button {
-    width: 36px;
-    height: 36px;
-    gap: 0;
-    padding: 0;
-  }
-
-  .leaderboardPrintBar button span {
-    display: none;
   }
 
   .mobileTournamentBracket {

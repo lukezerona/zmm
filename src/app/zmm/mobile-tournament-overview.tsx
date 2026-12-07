@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronRight, Radio, RefreshCw, Trophy } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { TournamentModel } from "../bracket/bracket-types";
 import { OverflowName } from "./overflow-name";
 import {
@@ -160,6 +160,7 @@ function GameSection({
 
 export function MobileTournamentOverview({
   model,
+  entryCutoff,
   games,
   leaderboardRows,
   currentUserId,
@@ -172,6 +173,7 @@ export function MobileTournamentOverview({
   onViewLeaderboard,
 }: {
   model: TournamentModel;
+  entryCutoff?: ReactNode;
   games: TournamentGame[];
   leaderboardRows: LeaderboardEntry[];
   currentUserId: string;
@@ -206,7 +208,10 @@ export function MobileTournamentOverview({
         <div className={styles.mobileOverviewHeading}>
           <div>
             <span>GAME DAY</span>
-            <h1>{gameDay.dayLabel}</h1>
+            <div className={styles.gameDayDateLine}>
+              <h1>{gameDay.dayLabel}</h1>
+              {entryCutoff}
+            </div>
           </div>
           <button
             type="button"

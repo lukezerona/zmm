@@ -1,0 +1,25 @@
+.countdown {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: 100%;
+  gap: 3px 7px;
+  margin-block-start: 6px;
+  padding: 5px 9px;
+  border: 1px solid #246682;
+  border-radius: 8px;
+  background: #0b2433;
+  color: #a9e8ff;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.countdown svg { flex: none; }
+.countdown strong { font-size: clamp(14px, 2.4vw, 19px); }
+
+.countdown[data-urgent="true"] {
+  border-color: #bd505e;
+  background: #391b23;
+  color: #ffb0b9;
+}

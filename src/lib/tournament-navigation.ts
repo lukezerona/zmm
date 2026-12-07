@@ -1,6 +1,7 @@
 export const MARCH_MADNESS_PATH = "/zmm";
 export const MARCH_MADNESS_HISTORY_PATH = "/zmm/history";
 export const MARCH_MADNESS_SPREADSHEET_PATH = "/zmm/spreadsheet";
+export const MARCH_MADNESS_COMMISSIONER_PATH = "/zmm/commissioner";
 
 export function getMarchMadnessHistoryPath(seasonYear: number | null = null) {
   return seasonYear === null
@@ -14,6 +15,7 @@ export function getMarchMadnessSpreadsheetPath(seasonYear: number | null = null)
     : MARCH_MADNESS_SPREADSHEET_PATH + "?season=" + seasonYear;
 }
 
+export type CommissionerRouteProps = { searchParams: Promise<{ returnTo?: string | string[] }> };
 type ReturnDestination = { href: string; label: string };
 
 const brackets: ReturnDestination = {
@@ -29,9 +31,9 @@ const commissionerDestinations = new Map<string, ReturnDestination>([
 ]);
 
 export function resolveCommissionerReturnDestination(
-  returnTo: string | null,
+  returnTo: string | string[] | null | undefined,
 ): ReturnDestination {
-  if (!returnTo) return brackets;
+  if (typeof returnTo !== "string") return brackets;
 
   const [pathname, search] = returnTo.split("?", 2);
   const destination = commissionerDestinations.get(pathname);
@@ -45,4 +47,10 @@ export function resolveCommissionerReturnDestination(
   }
 
   return destination;
+}
+
+export function getCommissionerHref(returnTo?: string | null) {
+  const destination = resolveCommissionerReturnDestination(returnTo);
+  const path = MARCH_MADNESS_COMMISSIONER_PATH;
+  return returnTo ? `${path}?${new URLSearchParams({ returnTo: destination.href })}` : path;
 }

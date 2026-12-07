@@ -3,7 +3,7 @@
 import { CircleX, Trophy } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { LeaderboardEntry } from "./tournament-types";
+import type { LeaderboardEntry } from "./tournament-types";
 import styles from "./printable-leaderboard.module.css";
 
 const MONEY_FORMATTER = new Intl.NumberFormat("en-US", {
@@ -15,18 +15,47 @@ function subscribeToClient() {
   return () => {};
 }
 
+type PrintRow = Pick<LeaderboardEntry, "bracketId" | "displayName" | "points" | "champion" |
+  "championWon" | "championEliminated" | "tiebreaker" | "correctPicks" | "completedGames" | "prize"> & {
+  username?: string;
+  rank: number | null;
+  possiblePointsRemaining: number | null;
+  correctPercentage: number | null;
+};
+
+export function printLeaderboardSheet() {
+  const printClass = "zmm-printing-leaderboard";
+  const cleanup = () => {
+    window.clearTimeout(cleanupTimer);
+    document.body.classList.remove(printClass);
+    window.removeEventListener("afterprint", cleanup);
+  };
+  document.body.classList.add(printClass);
+  window.addEventListener("afterprint", cleanup, { once: true });
+  const cleanupTimer = window.setTimeout(cleanup, 60_000);
+  window.requestAnimationFrame(() => window.print());
+}
+
 export function PrintableLeaderboard({
   rows,
   seasonYear,
   hidePrivatePicks,
   paymentStatusByBracket,
   printDevice,
+  brandAbbreviation = "ZMM",
+  brandName = "Zerona March Madness",
+  seasonLabel,
+  showParticipantCount = true,
 }: {
-  rows: LeaderboardEntry[];
+  rows: PrintRow[];
   seasonYear: number;
   hidePrivatePicks: boolean;
   paymentStatusByBracket?: ReadonlyMap<string, boolean>;
   printDevice: "desktop" | "phone";
+  brandAbbreviation?: string;
+  brandName?: string;
+  seasonLabel?: string;
+  showParticipantCount?: boolean;
 }) {
   const canUseDocument = useSyncExternalStore(
     subscribeToClient,
@@ -57,12 +86,12 @@ export function PrintableLeaderboard({
       <article className={styles.sheet}>
         <header className={styles.header}>
           <div className={styles.brand}>
-            <strong>ZMM</strong>
-            <span>Zerona March Madness</span>
+            <strong>{brandAbbreviation}</strong>
+            <span>{brandName}</span>
           </div>
           <div className={styles.title}>
-            <h1>{seasonYear} Leaderboard</h1>
-            <span>{rows.length} participants</span>
+            <h1>{seasonLabel ?? seasonYear} Leaderboard</h1>
+            {showParticipantCount && <span>{rows.length} participants</span>}
           </div>
           <div className={styles.printedAt}>
             <span>Printed</span>
@@ -101,16 +130,16 @@ export function PrintableLeaderboard({
 
               return (
                 <tr key={entry.bracketId}>
-                  <td className={styles.place}>{entry.rank}</td>
+                  <td className={styles.place}>{entry.rank ?? "—"}</td>
                   <td className={styles.participant}>
                     <strong>
                       {entry.displayName}
                       {paymentDue ? "*" : ""}
                     </strong>
-                    <span>@{entry.username}</span>
+                    {entry.username && <span>@{entry.username}</span>}
                   </td>
                   <td className={styles.points}>{entry.points}</td>
-                  <td>{entry.points + entry.possiblePointsRemaining}</td>
+                  <td>{entry.possiblePointsRemaining === null ? "—" : entry.points + entry.possiblePointsRemaining}</td>
                   <td>
                     {hidePrivatePicks ? (
                       <span className={styles.hidden}>Hidden</span>
@@ -134,10 +163,10 @@ export function PrintableLeaderboard({
                       : (entry.tiebreaker ?? "—")}
                   </td>
                   <td>
-                    <strong>{entry.correctPercentage.toFixed(1)}%</strong>
-                    <span className={styles.correctCount}>
+                    <strong>{entry.correctPercentage === null ? "—" : `${entry.correctPercentage.toFixed(1)}%`}</strong>
+                    {entry.correctPercentage !== null && <span className={styles.correctCount}>
                       {entry.correctPicks}/{entry.completedGames}
-                    </span>
+                    </span>}
                   </td>
                   <td className={styles.money}>
                     {entry.prize > 0

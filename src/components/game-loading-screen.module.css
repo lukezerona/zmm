@@ -1,0 +1,12 @@
+.screen {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: #040b11;
+}
+
+.logo {
+  display: block;
+  width: min(78vw, 360px);
+  height: auto;
+}

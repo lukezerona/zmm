@@ -1,7 +1,7 @@
 "use client";
 
 import { ZmmHeaderBrand } from "@/components/game-branding";
-import { getMarchMadnessHistoryPath, getMarchMadnessSpreadsheetPath, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
+import { getCommissionerHref, getMarchMadnessHistoryPath, getMarchMadnessSpreadsheetPath, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -801,10 +801,7 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
           {isCommissioner && (
             <Link
               className={headerStyles.headerCommissionerButton}
-              href={{
-                pathname: "/commissioner",
-                query: { returnTo: spreadsheetHref },
-              }}
+              href={getCommissionerHref(spreadsheetHref)}
             >
               <ShieldCheck size={16} aria-hidden="true" />
               Commissioner
@@ -890,10 +887,10 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
               className={styles.printButton}
               type="button"
               aria-label="Print spreadsheet"
+              title="Print spreadsheet"
               onClick={printSpreadsheet}
             >
               <Printer size={14} aria-hidden="true" />
-              <span className={styles.actionLabel}>Print spreadsheet</span>
             </button>
             {historySeasonYear === null && (
               <button

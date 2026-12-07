@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { MARCH_MADNESS_HISTORY_PATH, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
+import { getCommissionerHref, MARCH_MADNESS_HISTORY_PATH, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
 import { History, LogOut, ShieldCheck, UserRound } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -9,7 +9,6 @@ import {
   setTournamentStartingScreen,
   subscribeToTournamentStartingScreen,
 } from "@/lib/tournament-preference";
-import { PoolProfile } from "./tournament-types";
 import styles from "./march-madness.module.css";
 
 export function AccountMenu({
@@ -18,14 +17,16 @@ export function AccountMenu({
   commissionerReturnTo = MARCH_MADNESS_PATH,
   commissionerShortcutVisible = false,
   historyShortcutVisible = true,
+  startingScreenPreferenceVisible = true,
   onOpenHistory,
   onSignOut,
 }: {
-  profile: PoolProfile;
+  profile: { username: string; user_id?: string };
   isCommissioner?: boolean;
   commissionerReturnTo?: string;
   commissionerShortcutVisible?: boolean;
   historyShortcutVisible?: boolean;
+  startingScreenPreferenceVisible?: boolean;
   onOpenHistory?: () => void;
   onSignOut: () => Promise<void>;
 }) {
@@ -89,7 +90,7 @@ export function AccountMenu({
             <span>@{profile.username}</span>
           </div>
 
-          <fieldset className={styles.startingScreenOptions}>
+          {startingScreenPreferenceVisible && <fieldset className={styles.startingScreenOptions}>
             <legend>Starting screen</legend>
             <label className={styles.startingScreenOption}>
               <input
@@ -117,7 +118,7 @@ export function AccountMenu({
                 <small>Open spreadsheet after sign-in</small>
               </span>
             </label>
-          </fieldset>
+          </fieldset>}
 
           {historyShortcutVisible && (
             <Link
@@ -142,10 +143,7 @@ export function AccountMenu({
                   ? styles.commissionerMenuMobileOnly
                   : ""
               }`}
-              href={{
-                pathname: "/commissioner",
-                query: { returnTo: commissionerReturnTo },
-              }}
+              href={getCommissionerHref(commissionerReturnTo)}
               onClick={() => setOpen(false)}
             >
               <ShieldCheck size={16} aria-hidden="true" />

@@ -1,7 +1,9 @@
 "use client";
 
 import { ZmmHeaderBrand } from "@/components/game-branding";
-import { MARCH_MADNESS_HISTORY_PATH, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
+import EntryDeadlineCountdown from "@/components/entry-deadline-countdown";
+import { GameLoadingScreen } from "@/components/game-loading-screen";
+import { getCommissionerHref, MARCH_MADNESS_HISTORY_PATH, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -10,7 +12,6 @@ import {
   ChevronLeft,
   ChevronRight,
   History,
-  LoaderCircle,
   PanelRightClose,
   PanelRightOpen,
   RefreshCw,
@@ -674,6 +675,9 @@ export default function MarchMadnessPage() {
   }, [requestRefresh, scheduleGamesRefresh]);
 
   const preTournamentMode = lifecycle?.phase === "picks_open";
+  const refreshAtEntryDeadline = useCallback(() => {
+    void requestRefresh("dashboard");
+  }, [requestRefresh]);
   const displayedGames = useMemo(
     () =>
       preTournamentMode
@@ -777,12 +781,7 @@ export default function MarchMadnessPage() {
   }
 
   if (loading) {
-    return (
-      <main className={styles.loading}>
-        <LoaderCircle className={styles.spinner} size={30} />
-        <span>Opening Tournament Central…</span>
-      </main>
-    );
+    return <GameLoadingScreen game="march-madness" />;
   }
 
   if (error || !profile || !lifecycle || !model) {
@@ -804,6 +803,10 @@ export default function MarchMadnessPage() {
     );
   }
 
+  const entryCutoff = preTournamentMode && lifecycle.entryDeadline ? (
+    <EntryDeadlineCountdown key={lifecycle.entryDeadline} deadline={lifecycle.entryDeadline} onExpire={refreshAtEntryDeadline} />
+  ) : null;
+
   return (
     <main className={styles.page}>
       <header className={styles.header}>
@@ -816,10 +819,7 @@ export default function MarchMadnessPage() {
           {isCommissioner && (
             <Link
               className={styles.headerCommissionerButton}
-              href={{
-                pathname: "/commissioner",
-                query: { returnTo: MARCH_MADNESS_PATH },
-              }}
+              href={getCommissionerHref(MARCH_MADNESS_PATH)}
             >
               <ShieldCheck size={16} aria-hidden="true" />
               Commissioner
@@ -894,7 +894,10 @@ export default function MarchMadnessPage() {
         <div className={styles.desktopGameDayHeading}>
           <div>
             <span>GAME DAY</span>
-            <h2>{desktopGameDay.label}</h2>
+            <div className={styles.gameDayDateLine}>
+              <h2>{desktopGameDay.label}</h2>
+              {!isMobileTournamentViewport && entryCutoff}
+            </div>
           </div>
           <div className={styles.desktopGameDayControls}>
             <span>
@@ -960,6 +963,7 @@ export default function MarchMadnessPage() {
           <div className={styles.mobileGamesPane} id="mobile-games">
             <MobileTournamentOverview
               model={model}
+              entryCutoff={entryCutoff}
               games={displayedGames}
               leaderboardRows={leaderboard.rows}
               currentUserId={userId}
@@ -1034,32 +1038,33 @@ export default function MarchMadnessPage() {
                 )}
               </>
             }
+            refreshAction={
+              <button
+                type="button"
+                className={styles.leaderboardRefreshButton}
+                onClick={() => void requestRefresh("dashboard")}
+                disabled={refreshing}
+                aria-label="Refresh tournament data"
+                title="Refresh tournament data"
+              >
+                <RefreshCw
+                  className={refreshing ? styles.spinner : ""}
+                  size={15}
+                  aria-hidden="true"
+                />
+              </button>
+            }
             actions={
-              <>
-                <button
-                  type="button"
-                  className={styles.leaderboardRefreshButton}
-                  onClick={() => void requestRefresh("dashboard")}
-                  disabled={refreshing}
-                  aria-label="Refresh tournament data"
-                >
-                  <RefreshCw
-                    className={refreshing ? styles.spinner : ""}
-                    size={15}
-                  />
-                  <span>Refresh</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateLeaderboardCollapsed(true)}
-                  aria-expanded="true"
-                  aria-controls="leaderboard"
-                  aria-label="Minimize leaderboard"
-                >
-                  <PanelRightClose size={15} aria-hidden="true" />
-                  Hide
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => updateLeaderboardCollapsed(true)}
+                aria-expanded="true"
+                aria-controls="leaderboard"
+                aria-label="Minimize leaderboard"
+              >
+                <PanelRightClose size={15} aria-hidden="true" />
+                Hide
+              </button>
             }
             rows={leaderboard.rows}
             currentUserId={userId}

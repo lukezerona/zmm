@@ -32,6 +32,7 @@ function load(file, imports, globals = {}) {
 const email = "family@example.test";
 const userId = "fixture-account";
 const tournamentNavigation = load("src/lib/tournament-navigation.ts", {});
+const entryCountdown = load("src/lib/entry-countdown.ts", {});
 const recoveryRules = load("src/lib/password-recovery.ts", {});
 const authNavigation = load("src/lib/auth-navigation.ts", {});
 const request = (body) => new Request("https://zmm.example.test/api/auth/recover", {
@@ -119,6 +120,7 @@ function renderWithHooks(file, imports, globals = {}) {
     "next/image": { default: "image" },
     "@/components/game-branding": { ZeronaGamesLogo: "zerona-games-logo", ZmmHeaderBrand: "zmm-header-brand" },
     "@/lib/tournament-navigation": tournamentNavigation,
+    "@/lib/entry-countdown": entryCountdown,
     ...imports,
   }, globals).default;
   return {
@@ -458,7 +460,7 @@ test("March Madness uses /zmm while open entries and saved spreadsheet preferenc
 });
 
 test("commissioner links return to /zmm or the exact selected archive year and reject external destinations", () => {
-  const { resolveCommissionerReturnDestination: back } = tournamentNavigation;
+  const { resolveCommissionerReturnDestination: back, getCommissionerHref } = tournamentNavigation;
   assert.equal(back(null).href, "/zmm");
   assert.equal(back("/zmm").href, "/zmm");
   assert.equal(back("/bracket").href, "/bracket");
@@ -466,6 +468,9 @@ test("commissioner links return to /zmm or the exact selected archive year and r
   assert.equal(back("/zmm/spreadsheet?season=2024").href, "/zmm/spreadsheet?season=2024");
   assert.equal(back("/zmm/history?season=oops").href, "/zmm/history");
   assert.equal(back("//example.invalid/zmm").href, "/zmm");
+  assert.equal(getCommissionerHref(), "/zmm/commissioner");
+  assert.equal(getCommissionerHref("/bracket"), "/zmm/commissioner?returnTo=%2Fbracket");
+  assert.equal(getCommissionerHref("/zmm/history?season=2025"), "/zmm/commissioner?returnTo=%2Fzmm%2Fhistory%3Fseason%3D2025");
 });
 
 test("history links stay under /zmm and retain the selected season", () => {

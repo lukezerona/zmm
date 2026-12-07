@@ -214,7 +214,7 @@
 }
 
 @media print {
-  :global(html),
+  :global(html:has(body.zmm-printing-leaderboard)),
   :global(body.zmm-printing-leaderboard) {
     width: 100%;
     height: 100%;

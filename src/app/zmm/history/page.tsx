@@ -1,7 +1,7 @@
 "use client";
 
 import { ZmmHeaderBrand } from "@/components/game-branding";
-import { getMarchMadnessHistoryPath, getMarchMadnessSpreadsheetPath, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
+import { getCommissionerHref, getMarchMadnessHistoryPath, getMarchMadnessSpreadsheetPath, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -12,7 +12,6 @@ import {
   LoaderCircle,
   ShieldCheck,
   Trophy,
-  Users,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { isCommissionerUser } from "@/lib/commissioner";
@@ -26,8 +25,8 @@ import {
 import { buildTournamentModel, sanitizePicks } from "../../bracket/bracket-utils";
 import { AccountMenu } from "../account-menu";
 import { Leaderboard } from "../leaderboard";
-import { OverflowName } from "../overflow-name";
 import { TournamentBracketViewer } from "../tournament-bracket-viewer";
+import { TournamentHistorySummary } from "../tournament-history-summary";
 import {
   PoolBracket,
   PoolProfile,
@@ -363,10 +362,7 @@ export default function HistoryPage() {
           {isCommissioner && (
             <Link
               className={styles.headerCommissionerButton}
-              href={{
-                pathname: "/commissioner",
-                query: { returnTo: historyHref },
-              }}
+              href={getCommissionerHref(historyHref)}
             >
               <ShieldCheck size={16} aria-hidden="true" />
               Commissioner
@@ -465,38 +461,13 @@ export default function HistoryPage() {
         </section>
       ) : (
         <>
-          <section
-            className={`${styles.summaryGrid} ${styles.historySummary}`}
-            aria-label={`${selectedYear} tournament summary`}
-          >
-            <article>
-              <Trophy size={19} />
-              <span>National champion</span>
-              <strong>
-                <OverflowName text={champion} autoScrollOnMobile />
-              </strong>
-            </article>
-            <article>
-              <CalendarDays size={19} />
-              <span>Championship score</span>
-              <strong>{championshipScore}</strong>
-            </article>
-            <article>
-              <Users size={19} />
-              <span>Family brackets</span>
-              <strong>{brackets.length}</strong>
-            </article>
-            <article>
-              <Trophy size={19} />
-              <span>Pool winner</span>
-              <strong>
-                <OverflowName
-                  text={leaderboard.rows[0]?.displayName ?? "—"}
-                  autoScrollOnMobile
-                />
-              </strong>
-            </article>
-          </section>
+          <TournamentHistorySummary
+            seasonYear={selectedYear}
+            champion={champion}
+            championshipScore={championshipScore}
+            bracketCount={brackets.length}
+            poolWinner={leaderboard.rows[0]?.displayName ?? "—"}
+          />
 
           <section
             id="history-results"
@@ -514,7 +485,6 @@ export default function HistoryPage() {
                 brackets={brackets}
                 currentUserId={userId}
                 leaderboardRows={leaderboard.rows}
-                showViewingLabel={false}
               />
             </div>
             <aside className={styles.leaderboardPane}>

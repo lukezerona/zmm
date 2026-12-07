@@ -1,7 +1,8 @@
 "use client";
 
 import { ZmmHeaderBrand } from "@/components/game-branding";
-import { MARCH_MADNESS_HISTORY_PATH, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
+import { formatEntryCountdown } from "@/lib/entry-countdown";
+import { getCommissionerHref, MARCH_MADNESS_HISTORY_PATH, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -81,18 +82,6 @@ function savedPickMap(value: unknown): PickMap {
   );
 }
 
-function countdownLabel(milliseconds: number) {
-  const totalSeconds = Math.max(0, Math.ceil(milliseconds / 1_000));
-  const days = Math.floor(totalSeconds / 86_400);
-  const hours = Math.floor((totalSeconds % 86_400) / 3_600);
-  const minutes = Math.floor((totalSeconds % 3_600) / 60);
-  const seconds = totalSeconds % 60;
-
-  if (days > 0) return `${days}d ${hours}h ${minutes}m`;
-  if (hours > 0) return `${hours}h ${minutes}m ${seconds}s`;
-  return `${minutes}m ${seconds}s`;
-}
-
 function EntryCountdown({
   remaining,
   deadline,
@@ -111,7 +100,7 @@ function EntryCountdown({
       <Icon size={16} aria-hidden="true" />
       <span className={styles.entryCountdownCopy}>
         <span>Entries lock in</span>{" "}
-        <strong>{countdownLabel(remaining)}</strong>
+        <strong>{formatEntryCountdown(remaining)}</strong>
       </span>
     </time>
   );
@@ -749,7 +738,7 @@ export default function BracketPage() {
     }
 
     allowUnsavedExitRef.current = true;
-    router.push("/commissioner?returnTo=%2Fbracket");
+    router.push(getCommissionerHref("/bracket"));
   }
 
   function canOpenTournamentCentral() {
@@ -1020,9 +1009,9 @@ export default function BracketPage() {
               className={styles.printButton}
               onClick={() => setShowPrintOptions(true)}
               aria-label="Print bracket"
+              title="Print bracket"
             >
               <Printer size={16} aria-hidden="true" />
-              Print
             </button>
             <button
               type="button"
@@ -1077,9 +1066,10 @@ export default function BracketPage() {
             type="button"
             className={styles.printButton}
             onClick={() => setShowPrintOptions(true)}
+            aria-label="Print bracket"
+            title="Print bracket"
           >
             <Printer size={18} aria-hidden="true" />
-            Print bracket
           </button>
           <button
             type="button"
