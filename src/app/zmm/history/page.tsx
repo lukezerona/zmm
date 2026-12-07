@@ -432,7 +432,7 @@ export default function HistoryPage() {
               >
                 {historyYears.map((year) => (
                   <option value={year} key={year}>
-                    {year} Tournament
+                    {year}
                   </option>
                 ))}
               </select>
@@ -518,13 +518,8 @@ export default function HistoryPage() {
               />
             </div>
             <aside className={styles.leaderboardPane}>
-              <div className={styles.leaderboardSidebarHeading}>
-                <div>
-                  <span>FINAL {selectedYear} RESULTS</span>
-                  <h2>Leaderboard</h2>
-                </div>
-              </div>
               <Leaderboard
+                headingLabel={`FINAL ${selectedYear} RESULTS`}
                 rows={leaderboard.rows}
                 currentUserId={userId}
                 seasonYear={selectedYear}

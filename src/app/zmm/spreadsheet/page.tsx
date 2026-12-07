@@ -880,7 +880,7 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
                 >
                   {historyYears.map((year) => (
                     <option value={year} key={year}>
-                      {year} Tournament
+                      {year}
                     </option>
                   ))}
                 </select>

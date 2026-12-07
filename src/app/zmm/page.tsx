@@ -1011,13 +1011,10 @@ export default function MarchMadnessPage() {
           }`}
           id="leaderboard"
         >
-          <div className={styles.leaderboardSidebarHeading}>
-            <div>
-              <span>FAMILY STANDINGS</span>
-              <h2>Leaderboard</h2>
-            </div>
-            <div className={styles.updated}>
-              <div className={styles.updateDetails}>
+          <Leaderboard
+            headingLabel="FAMILY STANDINGS"
+            updateDetails={
+              <>
                 <span
                   className={`${styles.liveStatus} ${liveStatusClass}`}
                   role="status"
@@ -1035,8 +1032,10 @@ export default function MarchMadnessPage() {
                     })}
                   </span>
                 )}
-              </div>
-              <div className={styles.leaderboardActions}>
+              </>
+            }
+            actions={
+              <>
                 <button
                   type="button"
                   className={styles.leaderboardRefreshButton}
@@ -1060,10 +1059,8 @@ export default function MarchMadnessPage() {
                   <PanelRightClose size={15} aria-hidden="true" />
                   Hide
                 </button>
-              </div>
-            </div>
-          </div>
-          <Leaderboard
+              </>
+            }
             rows={leaderboard.rows}
             currentUserId={userId}
             seasonYear={model.seasonYear}

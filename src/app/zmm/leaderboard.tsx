@@ -1,6 +1,7 @@
 "use client";
 
 import { CircleX, Crown, Medal, Printer, Trophy } from "lucide-react";
+import type { ReactNode } from "react";
 import { OverflowName } from "./overflow-name";
 import { PrintableLeaderboard } from "./printable-leaderboard";
 import { LeaderboardEntry } from "./tournament-types";
@@ -40,12 +41,18 @@ function ChampionPick({ entry }: { entry: LeaderboardEntry }) {
 }
 
 export function Leaderboard({
+  headingLabel,
+  updateDetails,
+  actions,
   rows,
   currentUserId,
   seasonYear,
   hidePrivatePicks = false,
   paymentStatusByBracket,
 }: {
+  headingLabel: string;
+  updateDetails?: ReactNode;
+  actions?: ReactNode;
   rows: LeaderboardEntry[];
   currentUserId: string;
   seasonYear: number;
@@ -76,21 +83,44 @@ export function Leaderboard({
 
   return (
     <div className={styles.leaderboardBlock}>
-      <div className={styles.leaderboardPrintBar}>
-        <button type="button" onClick={printLeaderboard}>
-          <Printer size={15} aria-hidden="true" />
-          Print leaderboard
-        </button>
-      </div>
-      {hasPaymentDue && (
-        <div
-          className={styles.paymentLegend}
-          aria-label="Yellow participant names indicate payment due"
-        >
-          <span aria-hidden="true" />
-          Payment due
+      <div className={styles.leaderboardToolbar}>
+        <div className={styles.leaderboardSidebarHeading}>
+          <div className={styles.leaderboardTitle}>
+            <span>{headingLabel}</span>
+            <h2>Leaderboard</h2>
+          </div>
+          {(updateDetails || actions) && (
+            <div className={styles.updated}>
+              {updateDetails && (
+                <div className={styles.updateDetails}>{updateDetails}</div>
+              )}
+              {actions && (
+                <div className={styles.leaderboardActions}>{actions}</div>
+              )}
+            </div>
+          )}
         </div>
-      )}
+        <div className={styles.leaderboardPrintBar}>
+          <button
+            type="button"
+            onClick={printLeaderboard}
+            aria-label="Print leaderboard"
+          >
+            <Printer size={15} aria-hidden="true" />
+            <span>Print leaderboard</span>
+          </button>
+        </div>
+        {hasPaymentDue && (
+          <div
+            className={styles.paymentLegend}
+            role="note"
+            aria-label="Yellow participant names indicate payment due"
+          >
+            <span aria-hidden="true" />
+            Payment due
+          </div>
+        )}
+      </div>
       {!isMobileTournamentViewport && (
       <div className={styles.leaderboardTableViewport}>
       <table className={styles.compactLeaderboardTable}>
