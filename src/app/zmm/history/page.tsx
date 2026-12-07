@@ -10,6 +10,8 @@ import {
   CalendarDays,
   House,
   LoaderCircle,
+  PanelRightClose,
+  PanelRightOpen,
   ShieldCheck,
   Trophy,
 } from "lucide-react";
@@ -75,6 +77,7 @@ export default function HistoryPage() {
   const [profiles, setProfiles] = useState<PoolProfile[]>([]);
   const [brackets, setBrackets] = useState<PoolBracket[]>([]);
   const [selectedBracketId, setSelectedBracketId] = useState<string | null>(null);
+  const [leaderboardCollapsed, setLeaderboardCollapsed] = useState(false);
   const [games, setGames] = useState<TournamentGame[]>([]);
   const [model, setModel] = useState<TournamentModel | null>(null);
   const [historyYears, setHistoryYears] = useState<number[]>([]);
@@ -474,6 +477,8 @@ export default function HistoryPage() {
           <section
             id="history-results"
             className={`${styles.tournamentWorkspace} ${
+              leaderboardCollapsed ? styles.tournamentWorkspaceCollapsed : ""
+            } ${
               mobileHistoryView === "bracket"
                 ? styles.mobileBracketActive
                 : styles.mobileLeaderboardActive
@@ -481,6 +486,19 @@ export default function HistoryPage() {
             aria-label={`${selectedYear} brackets and final standings`}
           >
             <div className={styles.bracketPane}>
+              {leaderboardCollapsed && (
+                <div className={styles.showLeaderboardBar}>
+                  <button
+                    type="button"
+                    onClick={() => setLeaderboardCollapsed(false)}
+                    aria-expanded="false"
+                    aria-controls="history-leaderboard"
+                  >
+                    <PanelRightOpen size={16} aria-hidden="true" />
+                    Show leaderboard
+                  </button>
+                </div>
+              )}
               <TournamentBracketViewer
                 model={model}
                 games={games}
@@ -491,9 +509,24 @@ export default function HistoryPage() {
                 onSelectBracket={setSelectedBracketId}
               />
             </div>
-            <aside className={styles.leaderboardPane}>
+            <aside
+              id="history-leaderboard"
+              className={`${styles.leaderboardPane} ${leaderboardCollapsed ? styles.leaderboardPaneCollapsed : ""}`}
+            >
               <Leaderboard
                 headingLabel={`FINAL ${selectedYear} RESULTS`}
+                actions={
+                  <button
+                    type="button"
+                    onClick={() => setLeaderboardCollapsed(true)}
+                    aria-expanded="true"
+                    aria-controls="history-leaderboard"
+                    aria-label="Minimize leaderboard"
+                  >
+                    <PanelRightClose size={15} aria-hidden="true" />
+                    Hide
+                  </button>
+                }
                 rows={leaderboard.rows}
                 currentUserId={userId}
                 seasonYear={selectedYear}

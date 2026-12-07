@@ -126,30 +126,25 @@ export function Leaderboard({
 
   return (
     <div className={styles.leaderboardBlock}>
-      <div className={`${styles.leaderboardToolbar} ${refreshAction ? styles.leaderboardInlineToolbar : ""}`}>
+      <div className={`${styles.leaderboardToolbar} ${styles.leaderboardInlineToolbar} ${refreshAction ? "" : styles.leaderboardArchiveToolbar}`}>
         <div className={styles.leaderboardSidebarHeading}>
           <div className={styles.leaderboardTitle}>
             <span>{headingLabel}</span>
             <h2>Leaderboard</h2>
           </div>
-          {(updateDetails || actions || refreshAction) && (
-            <div className={styles.updated}>
-              {refreshAction ? (
-                <div className={styles.leaderboardLiveControls}>
-                  {status}
-                  {refreshAction}
-                </div>
-              ) : status}
-              {(actions || refreshAction) && (
-                <div className={styles.leaderboardActions}>
-                  {refreshAction && printButton}
-                  {actions}
-                </div>
-              )}
+          <div className={styles.updated}>
+            {refreshAction ? (
+              <div className={styles.leaderboardLiveControls}>
+                {status}
+                {refreshAction}
+              </div>
+            ) : status}
+            <div className={styles.leaderboardActions}>
+              {printButton}
+              {actions}
             </div>
-          )}
+          </div>
         </div>
-        {!refreshAction && <div className={styles.leaderboardPrintBar}>{printButton}</div>}
         {hasPaymentDue && (
           <div
             className={styles.paymentLegend}

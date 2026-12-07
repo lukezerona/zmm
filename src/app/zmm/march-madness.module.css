@@ -2402,6 +2402,10 @@
     grid-area: 2 / 1 / 3 / 3;
   }
 
+  .leaderboardArchiveToolbar .leaderboardActions {
+    grid-area: 1 / 3;
+  }
+
   .leaderboardInlineToolbar .paymentLegend {
     grid-area: 3 / 1 / 4 / -1;
     margin: 0;
@@ -2535,7 +2539,7 @@
   }
 
   .showLeaderboardBar,
-  .leaderboardActions button:last-child {
+  .leaderboardActions button:last-child:not(.leaderboardInlinePrintButton) {
     display: none;
   }
 
