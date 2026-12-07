@@ -190,7 +190,7 @@ export default function LoginPage() {
           </div>
 
           <form onSubmit={handleLogin} className={styles.form}>
-            <label htmlFor="username">Username</label>
+            <label htmlFor="username">Username or email</label>
             <div className={styles.inputWrap}>
               <UserRound size={18} aria-hidden="true" />
               <input
@@ -201,7 +201,7 @@ export default function LoginPage() {
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                placeholder="Enter your username"
+                placeholder="Enter your username or email"
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
                 required
