@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import * as crypto from "node:crypto";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import { createClient } from "@supabase/supabase-js";
+import nextServer from "next/server.js";
 import ts from "typescript";
+
+const { NextRequest, NextResponse } = nextServer;
 
 function load(file, imports, globals = {}) {
   const filename = fileURLToPath(new URL("../" + file, import.meta.url));
@@ -27,6 +32,8 @@ function load(file, imports, globals = {}) {
 const email = "family@example.test";
 const userId = "fixture-account";
 const tournamentNavigation = load("src/lib/tournament-navigation.ts", {});
+const recoveryRules = load("src/lib/password-recovery.ts", {});
+const authNavigation = load("src/lib/auth-navigation.ts", {});
 const request = (body) => new Request("https://zmm.example.test/api/auth/recover", {
   method: "POST", body: JSON.stringify(body),
 });
@@ -34,9 +41,14 @@ const request = (body) => new Request("https://zmm.example.test/api/auth/recover
 function recoveryFixture(result, configured = true) {
   const calls = [];
   const { POST } = load("src/app/api/auth/recover/route.ts", {
-    "next/server": { NextResponse: Response },
+    "next/server": { NextResponse },
     "@/lib/supabase-server": {
-      getServerAuthClient: () => configured ? {
+      RECOVERY_COOKIE: "zmm-recovery-proof",
+      recoveryCookieOptions: () => ({
+        httpOnly: true, secure: true, sameSite: "strict", path: "/api/auth/recover",
+      }),
+      createPasswordRecoveryClient: () => configured ? {
+        issueProof: () => "fixture-opaque-proof",
         auth: { resetPasswordForEmail: async (...args) => {
           calls.push(args);
           return result;
@@ -52,6 +64,8 @@ test("recovery uses the submitted email directly and doesn't require an admin lo
   const res = await POST(request({ email: "  FAMILY@EXAMPLE.TEST  " }));
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("cache-control"), "no-store");
+  assert.match(res.headers.get("set-cookie"), /HttpOnly/i);
+  assert.match(res.headers.get("set-cookie"), /Path=\/api\/auth\/recover/i);
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [[email, {
     redirectTo: "https://zmm.example.test/reset-password",
   }]]);
@@ -94,6 +108,7 @@ function renderWithHooks(file, imports, globals = {}) {
       }
     },
     useMemo: (fn) => fn(),
+    useSyncExternalStore: (_, getSnapshot) => getSnapshot(),
     useRef(initial) {
       const i = refIndex++;
       return refs[i] ??= { current: initial };
@@ -154,14 +169,24 @@ test("the recovery form uses email autofill and sends the email field even after
   assert.ok(nodes(ui.render()).some((node) => node.props.children === "Check your inbox"));
 });
 
-test("the reset page still updates the authenticated account's password", async () => {
+test("a valid reset page sets the password through the recovery route and requires a fresh sign-in", async () => {
   const writes = [];
+  const code = "fixture-password-reset-code";
+  let signedOut = false;
+  let destination;
   const ui = renderWithHooks("src/app/reset-password/page.tsx", {
-    ...navigation,
-    "@/lib/supabase": { supabase: { auth: {
-      getSession: async () => ({ data: { session: { user: { id: userId, email } } } }),
-      updateUser: async (values) => { writes.push(values); return { error: null }; },
-    } } },
+    "@/lib/password-recovery": recoveryRules,
+    "@/lib/supabase": { requireFreshSignInAfterRecovery: async () => { signedOut = true; } },
+  }, {
+    window: {
+      location: { search: "?code=" + code, hash: "", replace(href) { destination = href; } },
+      history: { replaceState() {} },
+    },
+    fetch: async (url, { body }) => {
+      assert.equal(url, "/api/auth/recover/complete");
+      writes.push(JSON.parse(body));
+      return Response.json({ ok: true });
+    },
   });
   ui.render();
   await ui.runEffects();
@@ -171,8 +196,136 @@ test("the reset page still updates the authenticated account's password", async 
     });
   }
   await nodes(ui.render()).find((node) => node.type === "form").props.onSubmit(submit);
-  assert.deepEqual(writes.map((values) => ({ ...values })), [{ password: "fixture-new-password" }]);
+  assert.deepEqual(writes, [{ code, password: "fixture-new-password" }]);
+  assert.equal(signedOut, true);
   assert.ok(nodes(ui.render()).some((node) => node.props.children === "Password updated"));
+  nodes(ui.render()).find((node) => node.props.children === "Return to sign in").props.onClick();
+  assert.equal(destination, "/");
+});
+
+test("reset-page visits without a recovery code cannot change a password", async () => {
+  let cleanUrl;
+  const ui = renderWithHooks("src/app/reset-password/page.tsx", {
+    "@/lib/password-recovery": recoveryRules,
+    "@/lib/supabase": { requireFreshSignInAfterRecovery() { assert.fail("Nothing was reset"); } },
+  }, {
+    window: {
+      location: { search: "", hash: "#type=recovery", pathname: "/reset-password" },
+      history: { replaceState(_state, _title, url) { cleanUrl = url; } },
+    },
+  });
+  assert.equal(nodes(ui.render()).some((node) => node.type === "form"), false);
+  await ui.runEffects();
+  assert.equal(cleanUrl, "/reset-password");
+});
+
+test("the browser preserves normal sign-ins and doesn't adopt legacy recovery tokens", async () => {
+  let options;
+  let removed;
+  let signInRequired;
+  const { requireFreshSignInAfterRecovery } = load("src/lib/supabase.ts", {
+    "./auth-navigation": authNavigation,
+    "@supabase/supabase-js": { createClient: (_url, _key, config) => {
+      options = config.auth;
+      return { auth: { async signOut({ scope }) { assert.equal(scope, "local"); } } };
+    } },
+  }, {
+    process: { env: { NEXT_PUBLIC_SUPABASE_URL: "https://dev.supabase.co", NEXT_PUBLIC_SUPABASE_ANON_KEY: "fixture" } },
+    window: {
+      localStorage: { removeItem(key) { removed = key; } },
+      sessionStorage: { setItem(key, value) { signInRequired = [key, value]; } },
+    },
+  });
+  assert.equal(options.persistSession, true);
+  assert.equal(options.detectSessionInUrl(new URL("https://zmm.example.test/accept-invite"), { access_token: "fixture", type: "invite" }), true);
+  assert.equal(options.detectSessionInUrl(new URL("https://zmm.example.test/reset-password"), { access_token: "fixture" }), false);
+  assert.equal(options.detectSessionInUrl(new URL("https://zmm.example.test/"), { access_token: "fixture", type: "recovery" }), false);
+  await requireFreshSignInAfterRecovery();
+  assert.equal(removed, "sb-dev-auth-token");
+  assert.deepEqual(signInRequired, [authNavigation.RETURN_TO_SIGN_IN_SESSION_KEY, "true"]);
+});
+
+test("recovery keeps the Supabase session server-side, refuses blank passwords, and signs it out after use", async () => {
+  const calls = [];
+  let challenge, consumed = false;
+  const fakeAuthFetch = async (url, options) => {
+    const pathname = new URL(url).pathname;
+    calls.push(pathname);
+    assert.equal(new URL(url).hostname, "fixture.supabase.co");
+    const body = options.body ? JSON.parse(options.body) : null;
+    if (pathname === "/auth/v1/recover") {
+      assert.equal(body.email, email);
+      assert.equal(body.code_challenge_method, "s256");
+      challenge = body.code_challenge;
+      return Response.json({});
+    }
+    if (pathname === "/auth/v1/token") {
+      assert.equal(crypto.createHash("sha256").update(body.code_verifier).digest("base64url"), challenge);
+      if (consumed) return Response.json({ code: "flow_state_not_found", msg: "Expired" }, { status: 400 });
+      consumed = true;
+      return Response.json({
+        access_token: "fixture-private-access-token",
+        refresh_token: "fixture-private-refresh-token",
+        token_type: "bearer",
+        expires_in: 3600,
+        user: { id: userId, email },
+      });
+    }
+    if (pathname === "/auth/v1/user") {
+      assert.equal(body.password, "fixture-new-password");
+      assert.equal(new Headers(options.headers).get("authorization"), "Bearer fixture-private-access-token");
+      return Response.json({ id: userId, email });
+    }
+    assert.equal(pathname, "/auth/v1/logout");
+    assert.equal(new URL(url).searchParams.get("scope"), "local");
+    return new Response(null, { status: 204 });
+  };
+  const authServer = load("src/lib/supabase-server.ts", {
+    "server-only": {},
+    "node:crypto": crypto,
+    "@supabase/supabase-js": { createClient: (url, key, options) => createClient(url, key, {
+      ...options,
+      global: { fetch: fakeAuthFetch },
+    }) },
+  }, {
+    Buffer,
+    process: { env: {
+      NEXT_PUBLIC_SUPABASE_URL: "https://fixture.supabase.co",
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "fixture-public-key",
+      SUPABASE_SECRET_KEY: "fixture-server-key",
+    } },
+  });
+  const { POST: start } = load("src/app/api/auth/recover/route.ts", {
+    "next/server": { NextResponse },
+    "@/lib/supabase-server": authServer,
+  });
+  const { POST: complete } = load("src/app/api/auth/recover/complete/route.ts", {
+    "next/server": { NextResponse },
+    "@/lib/password-recovery": recoveryRules,
+    "@/lib/supabase-server": authServer,
+  });
+  const response = await start(request({ email }));
+  const proofCookie = response.headers.get("set-cookie");
+  assert.match(proofCookie, /Secure; HttpOnly; SameSite=strict/i);
+  const cookie = proofCookie.split(";")[0];
+  const reset = (password, proof = cookie, origin = "https://zmm.example.test") => complete(
+    new NextRequest("https://zmm.example.test/api/auth/recover/complete", {
+      method: "POST", headers: { cookie: proof, origin },
+      body: JSON.stringify({ code: "fixture-password-reset-code", password }),
+    }),
+  );
+  assert.equal((await reset("fixture-new-password", "")).status, 400);
+  assert.equal((await reset("fixture-new-password", "zmm-recovery-proof=invalid")).status, 400);
+  assert.equal((await reset("fixture-new-password", cookie, "https://other.example.test")).status, 403);
+  for (const blank of ["", "      "]) assert.equal((await reset(blank)).status, 400);
+  assert.deepEqual(calls, ["/auth/v1/recover"]);
+
+  const success = await reset("fixture-new-password");
+  assert.equal(success.status, 200);
+  assert.deepEqual(await success.json(), { ok: true });
+  assert.match(success.headers.get("set-cookie"), /zmm-recovery-proof=;.*Max-Age=0/i);
+  assert.deepEqual(calls, ["/auth/v1/recover", "/auth/v1/token", "/auth/v1/user", "/auth/v1/logout"]);
+  assert.equal((await reset("fixture-new-password")).status, 400);
 });
 
 test("invite setup with a regular email still creates a username and can sign in with it", async () => {

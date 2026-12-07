@@ -250,7 +250,7 @@ export default function LoginPage() {
               <div className={styles.successState}>
                 <CheckCircle2 size={42} />
                 <h2 id="reset-title">Check your inbox</h2>
-                <p>If an account exists for <strong>{resetEmail.trim()}</strong>, we’ll send a secure reset link.</p>
+                <p>If an account exists for <strong>{resetEmail.trim()}</strong>, we’ll send a secure reset link. Open it in the same browser where you requested it.</p>
                 <button type="button" onClick={() => setForgotOpen(false)}>Back to sign in</button>
               </div>
             ) : (

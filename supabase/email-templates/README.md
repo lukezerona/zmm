@@ -32,7 +32,7 @@ Using an absolute public URL keeps the logo working when the development project
 3. Confirm that `https://YOUR-VERCEL-DOMAIN.vercel.app/accept-invite` is in the redirect allow list.
 4. Request a password reset with your account email address from the ZMM sign-in page.
 5. Check the message on both a phone and desktop email client.
-6. Click the button and confirm that it opens the ZMM new-password page.
+6. Open the latest reset link in the same browser and browser profile that requested it. Confirm it opens the new-password page without signing in, then save a new nonblank password and check that Zerona Games asks you to sign in again. Links issued before the recovery update need to be requested again.
 7. Use **Authentication → Users → Invite user** with your account email address.
 8. Accept the invite and confirm that ZMM opens the username and password setup page.
 
