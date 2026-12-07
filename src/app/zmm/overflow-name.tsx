@@ -25,9 +25,11 @@ function observeWidth(viewport: HTMLElement, measure: () => void) {
 export function OverflowName({
   text,
   autoScrollOnMobile = false,
+  tabStop = true,
 }: {
   text: string;
   autoScrollOnMobile?: boolean;
+  tabStop?: boolean;
 }) {
   const viewportRef = useRef<HTMLSpanElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
@@ -115,7 +117,7 @@ export function OverflowName({
       data-clipped={clipped || undefined}
       data-auto-scroll-mobile={autoScrollOnMobile || undefined}
       data-overflow-compact={compact || undefined}
-      tabIndex={clipped ? 0 : undefined}
+      tabIndex={clipped && tabStop ? 0 : undefined}
       title={clipped && !compact ? text : undefined}
       onPointerEnter={clipped ? (event) => {
         if (event.pointerType !== "touch") showHint(event.currentTarget);

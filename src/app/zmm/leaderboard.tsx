@@ -40,6 +40,44 @@ function ChampionPick({ entry }: { entry: LeaderboardEntry }) {
   );
 }
 
+function BracketIdentity({
+  entry,
+  isCurrentPlayer,
+  paymentDue,
+  isSelected,
+  onSelect,
+}: {
+  entry: LeaderboardEntry;
+  isCurrentPlayer: boolean;
+  paymentDue: boolean;
+  isSelected: boolean;
+  onSelect?: (id: string) => void;
+}) {
+  return (
+    <>
+      <strong className={paymentDue ? styles.paymentDueName : undefined}>
+        {onSelect ? (
+          <button
+            type="button"
+            className={styles.leaderboardBracketName}
+            aria-pressed={isSelected}
+            aria-label={`View ${entry.displayName}’s bracket${paymentDue ? ", payment due" : ""}`}
+            onClick={() => onSelect(entry.bracketId)}
+          >
+            <OverflowName text={entry.displayName} tabStop={false} />
+          </button>
+        ) : (
+          <OverflowName text={entry.displayName} />
+        )}
+        {isCurrentPlayer && <span className={styles.youBadge}>You</span>}
+      </strong>
+      <span className={styles.username}>
+        <OverflowName text={`@${entry.username}`} />
+      </span>
+    </>
+  );
+}
+
 export function Leaderboard({
   headingLabel,
   updateDetails,
@@ -50,6 +88,8 @@ export function Leaderboard({
   seasonYear,
   hidePrivatePicks = false,
   paymentStatusByBracket,
+  selectedBracketId,
+  onSelectBracket,
 }: {
   headingLabel: string;
   updateDetails?: ReactNode;
@@ -60,6 +100,8 @@ export function Leaderboard({
   seasonYear: number;
   hidePrivatePicks?: boolean;
   paymentStatusByBracket?: ReadonlyMap<string, boolean>;
+  selectedBracketId: string | null;
+  onSelectBracket: (id: string) => void;
 }) {
   const isMobileTournamentViewport = useMobileTournamentViewport();
   const hasPaymentDue =
@@ -147,6 +189,7 @@ export function Leaderboard({
         <tbody>
           {rows.map((entry) => {
             const isCurrentPlayer = entry.ownerUserId === currentUserId;
+            const isSelected = !hidePrivatePicks && entry.bracketId === selectedBracketId;
             const paymentDue =
               paymentStatusByBracket !== undefined &&
               paymentStatusByBracket.get(entry.bracketId) !== true;
@@ -155,6 +198,7 @@ export function Leaderboard({
               <tr
                 key={entry.bracketId}
                 className={isCurrentPlayer ? styles.currentPlayerRow : ""}
+                data-viewing-bracket={isSelected || undefined}
               >
                 <td>
                   <span
@@ -168,15 +212,13 @@ export function Leaderboard({
                   </span>
                 </td>
                 <td className={styles.playerTableIdentity}>
-                  <strong className={paymentDue ? styles.paymentDueName : ""}>
-                    <OverflowName text={entry.displayName} />
-                    {isCurrentPlayer && (
-                      <span className={styles.youBadge}>You</span>
-                    )}
-                  </strong>
-                  <span className={styles.username}>
-                    <OverflowName text={`@${entry.username}`} />
-                  </span>
+                  <BracketIdentity
+                    entry={entry}
+                    isCurrentPlayer={isCurrentPlayer}
+                    paymentDue={paymentDue}
+                    isSelected={isSelected}
+                    onSelect={hidePrivatePicks ? undefined : onSelectBracket}
+                  />
                 </td>
                 <td className={styles.tablePoints}>{entry.points}</td>
                 <td>{entry.points + entry.possiblePointsRemaining}</td>
@@ -228,6 +270,7 @@ export function Leaderboard({
       <ol className={styles.mobileLeaderboardList}>
         {rows.map((entry) => {
           const isCurrentPlayer = entry.ownerUserId === currentUserId;
+          const isSelected = !hidePrivatePicks && entry.bracketId === selectedBracketId;
           const paymentDue =
             paymentStatusByBracket !== undefined &&
             paymentStatusByBracket.get(entry.bracketId) !== true;
@@ -235,6 +278,7 @@ export function Leaderboard({
           return (
             <li
               key={entry.bracketId}
+              data-viewing-bracket={isSelected || undefined}
               className={`${styles.leaderboardEntry} ${
                 isCurrentPlayer ? styles.currentPlayerEntry : ""
               }`}
@@ -250,17 +294,13 @@ export function Leaderboard({
                   {entry.rank}
                 </span>
                 <div className={styles.playerIdentity}>
-                  <strong
-                    className={paymentDue ? styles.paymentDueName : ""}
-                  >
-                    <OverflowName text={entry.displayName} />
-                    {isCurrentPlayer && (
-                      <span className={styles.youBadge}>You</span>
-                    )}
-                  </strong>
-                  <span className={styles.username}>
-                    <OverflowName text={`@${entry.username}`} />
-                  </span>
+                  <BracketIdentity
+                    entry={entry}
+                    isCurrentPlayer={isCurrentPlayer}
+                    paymentDue={paymentDue}
+                    isSelected={isSelected}
+                    onSelect={hidePrivatePicks ? undefined : onSelectBracket}
+                  />
                 </div>
                 <div className={styles.pointsSummary}>
                   <span>Points</span>

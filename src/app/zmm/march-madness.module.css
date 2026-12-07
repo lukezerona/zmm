@@ -1428,6 +1428,34 @@
   box-shadow: inset 4px 0 #43c4ff;
 }
 
+.leaderboardBlock :is(tr, li)[data-viewing-bracket="true"] {
+  outline: 1px solid #43c6ff;
+  outline-offset: -1px;
+}
+
+.leaderboardBracketName {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.leaderboardBracketName:is(:hover, [aria-pressed="true"]) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.leaderboardBracketName:focus-visible {
+  outline: 2px solid #80d8ff;
+  outline-offset: -2px;
+}
+
 .compactLeaderboardTable .rank {
   min-width: 0;
   justify-content: center;

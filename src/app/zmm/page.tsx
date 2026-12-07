@@ -212,6 +212,7 @@ export default function MarchMadnessPage() {
   const [profile, setProfile] = useState<PoolProfile | null>(null);
   const [profiles, setProfiles] = useState<PoolProfile[]>([]);
   const [brackets, setBrackets] = useState<PoolBracket[]>([]);
+  const [viewedBracketId, setViewedBracketId] = useState<string | null>(null);
   const [entries, setEntries] = useState<TournamentEntry[]>([]);
   const [paymentStatuses, setPaymentStatuses] = useState<
     BracketPaymentStatus[]
@@ -675,6 +676,10 @@ export default function MarchMadnessPage() {
   }, [requestRefresh, scheduleGamesRefresh]);
 
   const preTournamentMode = lifecycle?.phase === "picks_open";
+  const selectedBracketId =
+    !preTournamentMode && brackets.some((bracket) => bracket.id === viewedBracketId)
+      ? viewedBracketId
+      : null;
   const refreshAtEntryDeadline = useCallback(() => {
     void requestRefresh("dashboard");
   }, [requestRefresh]);
@@ -1006,6 +1011,8 @@ export default function MarchMadnessPage() {
             currentUserId={userId}
             leaderboardRows={leaderboard.rows}
             masterOnly={preTournamentMode}
+            selectedBracketId={selectedBracketId}
+            onSelectBracket={setViewedBracketId}
           />
         </div>
 
@@ -1070,6 +1077,8 @@ export default function MarchMadnessPage() {
             currentUserId={userId}
             seasonYear={model.seasonYear}
             hidePrivatePicks={preTournamentMode}
+            selectedBracketId={selectedBracketId}
+            onSelectBracket={setViewedBracketId}
             paymentStatusByBracket={paymentStatusByBracket}
           />
           <p className={styles.payoutNote}>

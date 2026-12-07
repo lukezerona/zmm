@@ -32,6 +32,8 @@ export function TournamentBracketViewer({
   currentUserId,
   leaderboardRows,
   masterOnly = false,
+  selectedBracketId,
+  onSelectBracket,
 }: {
   model: TournamentModel;
   games: TournamentGame[];
@@ -39,6 +41,8 @@ export function TournamentBracketViewer({
   currentUserId: string;
   leaderboardRows: LeaderboardEntry[];
   masterOnly?: boolean;
+  selectedBracketId: string | null;
+  onSelectBracket: (id: string | null) => void;
 }) {
   const isMobileTournamentViewport = useMobileTournamentViewport();
   const orderedBrackets = useMemo(() => {
@@ -56,7 +60,7 @@ export function TournamentBracketViewer({
       return a.display_name.localeCompare(b.display_name);
     });
   }, [brackets, leaderboardRows]);
-  const [selectedValue, setSelectedValue] = useState(MASTER_VALUE);
+  const selectedValue = selectedBracketId ?? MASTER_VALUE;
   const [showPrintOptions, setShowPrintOptions] = useState(false);
   const [printMode, setPrintMode] = useState<PrintBracketMode>("blank");
   const selectedBracket = orderedBrackets.find(
@@ -130,7 +134,10 @@ export function TournamentBracketViewer({
             <span>Choose a bracket</span>
             <select
               value={selectedValue}
-              onChange={(event) => setSelectedValue(event.target.value)}
+              onChange={(event) => {
+                const value = event.target.value;
+                onSelectBracket(value === MASTER_VALUE ? null : value);
+              }}
               disabled={masterOnly}
               title={
                 masterOnly

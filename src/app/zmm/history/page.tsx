@@ -74,6 +74,7 @@ export default function HistoryPage() {
   const [profile, setProfile] = useState<PoolProfile | null>(null);
   const [profiles, setProfiles] = useState<PoolProfile[]>([]);
   const [brackets, setBrackets] = useState<PoolBracket[]>([]);
+  const [selectedBracketId, setSelectedBracketId] = useState<string | null>(null);
   const [games, setGames] = useState<TournamentGame[]>([]);
   const [model, setModel] = useState<TournamentModel | null>(null);
   const [historyYears, setHistoryYears] = useState<number[]>([]);
@@ -162,6 +163,7 @@ export default function HistoryPage() {
 
       if (!mountedRef.current) return false;
       setSelectedYear(seasonYear);
+      setSelectedBracketId(null);
       setProfiles([...knownProfiles.values()]);
       setBrackets(loadedBrackets);
       setGames(loadedGames);
@@ -485,6 +487,8 @@ export default function HistoryPage() {
                 brackets={brackets}
                 currentUserId={userId}
                 leaderboardRows={leaderboard.rows}
+                selectedBracketId={selectedBracketId}
+                onSelectBracket={setSelectedBracketId}
               />
             </div>
             <aside className={styles.leaderboardPane}>
@@ -493,6 +497,8 @@ export default function HistoryPage() {
                 rows={leaderboard.rows}
                 currentUserId={userId}
                 seasonYear={selectedYear}
+                selectedBracketId={selectedBracketId}
+                onSelectBracket={setSelectedBracketId}
               />
               <p className={styles.payoutNote}>
                 Final standings include championship tiebreaker rules.
