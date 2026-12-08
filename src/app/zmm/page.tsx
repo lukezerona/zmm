@@ -31,7 +31,8 @@ import {
   TournamentRegionPairingRow,
 } from "../bracket/bracket-types";
 import { buildTournamentModel, sanitizePicks } from "../bracket/bracket-utils";
-import { AccountMenu } from "./account-menu";
+import { AccountMenu, type AccountSignOutScope } from "./account-menu";
+import { selectMarchMadnessGameDay } from "./game-day";
 import { Leaderboard } from "./leaderboard";
 import { MobileTournamentOverview } from "./mobile-tournament-overview";
 import {
@@ -50,6 +51,7 @@ import {
 import {
   buildLeaderboard,
   buildPreTournamentLeaderboard,
+  getConfirmedTournamentGameIds,
 } from "./tournament-utils";
 import { useMobileTournamentViewport } from "./use-mobile-tournament-viewport";
 import styles from "./march-madness.module.css";
@@ -68,21 +70,6 @@ const TOURNAMENT_ROUND_CODES = [
   "FINAL_FOUR",
   "CHAMPIONSHIP",
 ];
-const EASTERN_DATE_TIME_FORMATTER = new Intl.DateTimeFormat("en-US", {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  hourCycle: "h23",
-  timeZone: "America/New_York",
-});
-const GAME_DAY_LABEL_FORMATTER = new Intl.DateTimeFormat("en-US", {
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-  timeZone: "America/New_York",
-});
-
 type RawBracket = Omit<PoolBracket, "picks"> & { picks: unknown };
 type RefreshKind = "dashboard" | "games";
 type RefreshRequest = { kind: RefreshKind; initial: boolean };
@@ -101,107 +88,6 @@ function pickMap(value: unknown): PickMap {
       (entry): entry is [string, string] => typeof entry[1] === "string",
     ),
   );
-}
-
-function easternDateParts(date: Date) {
-  const parts = Object.fromEntries(
-    EASTERN_DATE_TIME_FORMATTER.formatToParts(date).map((part) => [
-      part.type,
-      part.value,
-    ]),
-  );
-
-  return {
-    year: Number(parts.year),
-    month: Number(parts.month),
-    day: Number(parts.day),
-    hour: Number(parts.hour),
-  };
-}
-
-function dateKey(year: number, month: number, day: number) {
-  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-}
-
-function easternCalendarDayKey(date: Date) {
-  const parts = easternDateParts(date);
-  return dateKey(parts.year, parts.month, parts.day);
-}
-
-function activeCarouselDayKey(now: Date) {
-  const parts = easternDateParts(now);
-  if (parts.hour >= 6) {
-    return dateKey(parts.year, parts.month, parts.day);
-  }
-
-  const previousDay = new Date(
-    Date.UTC(parts.year, parts.month - 1, parts.day - 1),
-  );
-  return dateKey(
-    previousDay.getUTCFullYear(),
-    previousDay.getUTCMonth() + 1,
-    previousDay.getUTCDate(),
-  );
-}
-
-function gameDayKey(game: TournamentGame) {
-  return easternCalendarDayKey(new Date(game.starts_at));
-}
-
-function gameStartTime(game: TournamentGame) {
-  return new Date(game.starts_at).getTime();
-}
-
-function gameDayLabel(dayKey: string) {
-  return GAME_DAY_LABEL_FORMATTER.format(
-    new Date(`${dayKey}T12:00:00Z`),
-  );
-}
-
-function selectDesktopGameDay(
-  games: TournamentGame[],
-  now: Date | null,
-  previewFirstGameDay: boolean,
-) {
-  const tournamentGames = games
-    .filter(
-      (game) => game.round_number !== null && game.round_number >= 1,
-    )
-    .sort((left, right) => gameStartTime(left) - gameStartTime(right));
-  const firstGame = tournamentGames[0];
-  if (!firstGame || (!now && !previewFirstGameDay)) {
-    return {
-      label: "Tournament schedule",
-      games: [] as TournamentGame[],
-      nextGameDayLabel: null as string | null,
-    };
-  }
-
-  const activeDayKey = previewFirstGameDay
-    ? gameDayKey(firstGame)
-    : activeCarouselDayKey(now as Date);
-  const dayGames = tournamentGames.filter(
-    (game) => gameDayKey(game) === activeDayKey,
-  );
-  const nextGame = tournamentGames.find(
-    (game) => gameDayKey(game) > activeDayKey,
-  );
-
-  return {
-    label: gameDayLabel(activeDayKey),
-    games: [
-      ...dayGames.filter(
-        (game) => game.status_state === "in" && !game.completed,
-      ),
-      ...dayGames.filter(
-        (game) => !game.completed && game.status_state !== "in",
-      ),
-      ...dayGames.filter((game) => game.completed),
-    ],
-    nextGameDayLabel: nextGame
-      ? gameDayLabel(gameDayKey(nextGame))
-      : null,
-  };
 }
 
 export default function MarchMadnessPage() {
@@ -733,14 +619,18 @@ export default function MarchMadnessPage() {
       ),
     [paymentStatuses],
   );
-  const desktopGameDay = useMemo(
+  const gameDay = useMemo(
     () =>
-      selectDesktopGameDay(
+      selectMarchMadnessGameDay(
         displayedGames,
         gameDayNow,
         preTournamentMode,
       ),
     [displayedGames, gameDayNow, preTournamentMode],
+  );
+  const confirmedGameIds = useMemo(
+    () => (model ? getConfirmedTournamentGameIds(model, displayedGames) : new Set<string>()),
+    [model, displayedGames],
   );
   const desktopTeamOrder = useMemo(
     () =>
@@ -762,8 +652,9 @@ export default function MarchMadnessPage() {
       : liveUpdateStatus === "updating"
         ? styles.liveUpdating
         : styles.liveReconnecting;
-  async function signOut() {
-    await supabase?.auth.signOut();
+  async function signOut(scope: AccountSignOutScope) {
+    const result = await supabase?.auth.signOut({ scope });
+    if (result?.error) throw result.error;
     router.replace("/");
     router.refresh();
   }
@@ -894,20 +785,20 @@ export default function MarchMadnessPage() {
 
       <section
         className={styles.desktopGameDayCarousel}
-        aria-label={`Games for ${desktopGameDay.label}`}
+        aria-label={`Games for ${gameDay.label}`}
       >
         <div className={styles.desktopGameDayHeading}>
           <div>
             <span>GAME DAY</span>
             <div className={styles.gameDayDateLine}>
-              <h2>{desktopGameDay.label}</h2>
+              <h2>{gameDay.label}</h2>
               {!isMobileTournamentViewport && entryCutoff}
             </div>
           </div>
           <div className={styles.desktopGameDayControls}>
             <span>
-              {desktopGameDay.games.length}{" "}
-              {desktopGameDay.games.length === 1 ? "game" : "games"}
+              {gameDay.games.length}{" "}
+              {gameDay.games.length === 1 ? "game" : "games"}
             </span>
             <button
               type="button"
@@ -925,27 +816,30 @@ export default function MarchMadnessPage() {
             </button>
           </div>
         </div>
-        {desktopGameDay.games.length > 0 ? (
+        {gameDay.games.length > 0 ? (
           <div
             className={styles.desktopGameDayTrack}
             ref={desktopGameCarouselRef}
           >
-            {desktopGameDay.games.map((game) => (
+            {gameDay.games.map((game) => (
               <MasterGameCard
                 key={game.espn_event_id}
                 matchupId={game.espn_event_id}
                 roundNumber={game.round_number ?? 1}
                 game={game}
+                confirmedGameIds={confirmedGameIds}
                 teamOrder={desktopTeamOrder}
+                hideTbdTeamNames
+                unscheduledText="TBD"
               />
             ))}
           </div>
         ) : (
           <div className={styles.desktopGameDayEmpty}>
             <strong>No games today.</strong>
-            {desktopGameDay.nextGameDayLabel && (
+            {gameDay.nextGameDayLabel && (
               <span>
-                Next game day: {desktopGameDay.nextGameDayLabel}
+                Next game day: {gameDay.nextGameDayLabel}
               </span>
             )}
           </div>
@@ -969,7 +863,8 @@ export default function MarchMadnessPage() {
             <MobileTournamentOverview
               model={model}
               entryCutoff={entryCutoff}
-              games={displayedGames}
+              gameDay={gameDay}
+              confirmedGameIds={confirmedGameIds}
               leaderboardRows={leaderboard.rows}
               currentUserId={userId}
               paymentStatusByBracket={paymentStatusByBracket}

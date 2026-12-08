@@ -34,7 +34,7 @@ import {
   deriveBracket,
   sanitizePicks,
 } from "../../bracket/bracket-utils";
-import { AccountMenu } from "../account-menu";
+import { AccountMenu, type AccountSignOutScope } from "../account-menu";
 import headerStyles from "../march-madness.module.css";
 import {
   PoolBracket,
@@ -45,6 +45,7 @@ import {
   buildActualResults,
   buildLeaderboard,
   buildMasterGameIndex,
+  getConfirmedTournamentGameIds,
   buildProjectedLeaderboard,
   buildProjectedPicks,
   ROUND_POINTS,
@@ -382,7 +383,6 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
           picks: sanitizePicks(tournament, pickMap(bracket.picks)),
         }),
       );
-
       if (!mountedRef.current) return false;
       setUserId(userData.user.id);
       setIsCommissioner(isCommissionerUser(userData.user));
@@ -642,6 +642,10 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
         : new Map<string, TournamentGame>(),
     [games, model],
   );
+  const confirmedGameIds = useMemo(
+    () => (model ? getConfirmedTournamentGameIds(model, games, officialOutcome) : new Set<string>()),
+    [model, games, officialOutcome],
+  );
   const masterTeamOrder = useMemo(
     () => (model ? buildMasterTeamOrder(model) : new Map<string, number>()),
     [model],
@@ -741,8 +745,9 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
     setRainManSelections(Object.fromEntries(eligiblePicks));
   }
 
-  async function signOut() {
-    await supabase?.auth.signOut();
+  async function signOut(scope: AccountSignOutScope) {
+    const result = await supabase?.auth.signOut({ scope });
+    if (result?.error) throw result.error;
     router.replace("/");
     router.refresh();
   }
@@ -1024,7 +1029,10 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
                             matchupId={column.id}
                             roundNumber={column.roundNumber}
                             game={gameByMatchup.get(column.id)}
+                            confirmedGameIds={confirmedGameIds}
                             teamOrder={masterTeamOrder}
+                            hideTbdTeamNames
+                            unscheduledText="TBD"
                             projectedOptions={
                               rainManActive && !officialResult
                                 ? projectedMatchup?.options
@@ -1345,6 +1353,7 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
             bracketById={bracketById}
             entries={entries}
             gameByMatchup={gameByMatchup}
+            confirmedGameIds={confirmedGameIds}
             actualPicks={officialOutcome.actualPicks}
             displayedOutcomePicks={projectedPicks}
             rainManActive={rainManActive}

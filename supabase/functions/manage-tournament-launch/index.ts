@@ -5,6 +5,7 @@ import {
   CommunicationConfig,
   FieldSummary,
   renderCommissionerReadyEmail,
+  renderEmailHealthCheck,
   renderFamilyLaunchEmail,
   renderFieldChangedEmail,
   sendBrevoEmail,
@@ -440,16 +441,11 @@ const handler = {
       const config = await loadCommunicationConfig(ctx.supabaseAdmin);
 
       if (mode === "email-health") {
-        const message = "ZMM's production email service accepted this weekly test. This check uses the same Brevo API key as tournament announcements and bracket reminders.";
         const messageId = await sendBrevoEmail({
           config,
           toEmail: config.commissioner_email,
           toName: config.commissioner_name,
-          content: {
-            subject: "ZMM production email check",
-            textContent: message,
-            htmlContent: `<p>${message}</p>`,
-          },
+          content: renderEmailHealthCheck(),
           idempotencyKey: `zmm-email-health-${new Date().toISOString().slice(0, 10)}`,
           tags: ["email-health"],
         });

@@ -106,6 +106,13 @@
   gap: 6px;
 }
 .familyControls button { padding-inline: 0; }
+.familyControls[data-can-delete="true"] {
+  grid-template-columns: minmax(0, 1fr) repeat(3, 38px);
+}
+.familyControls .deleteEntry {
+  color: #ff8ca1;
+  border-color: #663140;
+}
 .addFamilyForm {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -190,6 +197,8 @@
 .notice { grid-column: 1 / -1; margin: 0; color: #9ae3bd; font-size: 14px; }
 .notice[data-warning="true"] { color: #ffd18b; font-size: 16px; }
 .notice[data-error="true"] { color: #ffaeaa; }
+.notice[data-payment-reminder="true"] { font-size: 16px; }
+.notice[data-payment-reminder="true"] a { font-weight: 700; text-decoration: underline; }
 
 .panel { padding: clamp(12px, 2.3vw, 24px); }
 .tabs { display: flex; gap: 6px; margin-bottom: 16px; }
@@ -278,9 +287,11 @@
     min-width: 0;
   }
 }
-.overviewPanels { display: grid; gap: 14px; }
-.centralLayout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(335px, 32%); align-items: start; gap: 14px; }
-.centralLayout[data-standings-hidden="true"] { grid-template-columns: minmax(0, 1fr); }
+.overviewPanels { display: grid; gap: 14px; min-width: 0; }
+.overviewContent .centralLayout {
+  --tournament-header-height: 76px;
+  padding-top: 0;
+}
 .overviewPanels .showStandings { display: flex; margin: 0; }
 .viewerTitle { min-width: 0; overflow-wrap: anywhere; }
 .viewerTitle h2 { margin: 0; font-weight: 700; }
@@ -288,7 +299,6 @@
   .viewerTitle:has(> h2:only-child) { align-self: center; }
 }
 .viewerBody { padding: 12px 14px; }
-.page .standings { display: block; top: 12px; max-height: calc(100dvh - 24px); }
 .page .standings[hidden] { display: none; }
 .standingsEmpty { color: #9bb5c6; font-size: 12px; }
 .standingsTable col:nth-child(1) { width: 9%; }
@@ -314,8 +324,16 @@
   .standings .standingsUpdate { min-width: 0; }
 }
 .overviewPanels .bowlGrid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
-/* Share the header and both pick rows across each row of bowl cards. */
 @supports (grid-template-rows: subgrid) {
+  /* Keep titles, kickoff/venue details, and both teams aligned across results. */
+  .overviewPanels .bowlGrid > article {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+
+  /* Share the header and both pick rows across each row of pick cards. */
   .bowlGrid > .matchup {
     display: grid;
     grid-row: span 3;
@@ -340,10 +358,6 @@
 .playoffCard .resultMeta { min-height: 25px; padding-block: 3px; }
 .playoffCard .resultScoreRow { min-height: 31px; padding-block: 3px; }
 .desktopGame[data-championship="true"] .resultScoreRow { min-height: 42px; }
-@media (max-width: 1000px) {
-  .centralLayout { grid-template-columns: minmax(0, 1fr); }
-  .page .standings { position: static; max-height: none; grid-row: 1; overflow: visible; }
-}
 @media (max-width: 480px) {
   .overviewIntro { align-items: center; gap: 6px; }
   .overviewIntro button { min-height: 35px; padding-inline: 7px; white-space: nowrap; font-size: 11px; }
@@ -448,6 +462,12 @@
 .mobilePlayoff { display: none; }
 
 @media (max-width: 760px) {
+  .overviewContent .centralLayout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .page .standings { display: block; grid-row: 1; overflow: visible; }
   .desktopPlayoff { display: none; }
   .mobilePlayoff { display: block; touch-action: pan-y; }
   .mobilePlayoff h3 { font-size: clamp(20px, 5vw, 26px); font-weight: 800; }
@@ -489,6 +509,7 @@
   .pickActions button { padding-inline: 6px; }
   .savePicks { min-width: 0; flex: 1; font-size: 12px; }
   .familyControls { grid-template-columns: minmax(0, 1fr) repeat(2, 32px); gap: 4px; }
+  .familyControls[data-can-delete="true"] { grid-template-columns: minmax(0, 1fr) repeat(3, 32px); }
   .familyControls > button { padding: 0; }
   .addFamilyForm button { font-size: 11px; }
   .addFamilyForm button svg { display: none; }
@@ -499,6 +520,13 @@
   .header { gap: 7px; }
   .headerNav a { min-width: 37px; padding: 0; }
   .headerNav a span { display: none; }
+}
+
+@media (max-width: 460px) {
+  .familyControls[data-can-delete="true"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .familyControls[data-can-delete="true"] .picker { grid-column: 1 / -1; }
 }
 
 @media print {

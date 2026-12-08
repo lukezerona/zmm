@@ -12,6 +12,8 @@ import {
 } from "@/lib/tournament-preference";
 import styles from "./march-madness.module.css";
 
+export type AccountSignOutScope = "local" | "global";
+
 export function AccountMenu({
   profile,
   isCommissioner,
@@ -33,9 +35,11 @@ export function AccountMenu({
   startingScreenPreferenceVisible?: boolean;
   startingScreenSport?: TournamentSport;
   onOpenHistory?: () => void;
-  onSignOut: () => Promise<void>;
+  onSignOut: (scope: AccountSignOutScope) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
   const subscribeToStartingScreen = useCallback((onChange: () => void) =>
     subscribeToTournamentStartingScreen(onChange, startingScreenSport), [startingScreenSport]);
   const readStartingScreen = useCallback(() => getTournamentStartingScreen(startingScreenSport), [startingScreenSport]);
@@ -69,6 +73,21 @@ export function AccountMenu({
       document.removeEventListener("keydown", closeOnEscape);
     };
   }, [open]);
+
+  async function handleSignOut(scope: AccountSignOutScope) {
+    if (scope === "global" && !window.confirm("Sign out of Zerona Games on all browsers and devices?")) return;
+
+    setSigningOut(true);
+    setSignOutError(false);
+    try {
+      await onSignOut(scope);
+      setOpen(false);
+    } catch {
+      setSignOutError(true);
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   return (
     <div className={styles.accountMenu} ref={menuRef}>
@@ -165,14 +184,21 @@ export function AccountMenu({
           <button
             className={styles.accountSignOut}
             type="button"
-            onClick={() => {
-              setOpen(false);
-              void onSignOut();
-            }}
+            disabled={signingOut}
+            onClick={() => handleSignOut("local")}
           >
             <LogOut size={16} aria-hidden="true" />
             Sign out
           </button>
+          <button
+            className={styles.accountSignOutEverywhere}
+            type="button"
+            disabled={signingOut}
+            onClick={() => handleSignOut("global")}
+          >
+            Sign out everywhere
+          </button>
+          {signOutError && <p className={styles.accountSignOutError} role="alert">Couldn’t sign out. Please try again.</p>}
         </div>
       )}
     </div>

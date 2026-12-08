@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, Check, ChevronDown, Copy, LoaderCircle, LockKeyhole, MapPin, Pencil, Plus, Printer, Save, X } from "lucide-react";
+import { CalendarClock, Check, ChevronDown, Copy, LoaderCircle, LockKeyhole, MapPin, Pencil, Plus, Printer, Save, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
@@ -8,7 +8,8 @@ import { GameLoadingScreen } from "@/components/game-loading-screen";
 import { isCommissionerUser } from "@/lib/commissioner";
 import { formatEntryCountdown } from "@/lib/entry-countdown";
 import { supabase } from "@/lib/supabase";
-import { BOWL_GAMES_PATH, BOWL_SIGN_IN_PATH } from "@/lib/tournament-navigation";
+import { BOWL_SIGN_IN_PATH } from "@/lib/tournament-navigation";
+import { getBowlStartingEntryPath } from "@/lib/tournament-preference";
 import {
   changeZBowlPick, deriveZBowlBoard, getZBowlMissingPicks, isZBowlLocked, isZBowlTiebreakValid, scoreZBowlEntry, zbowlMaxPoints,
   type ZBowlEntry, type ZBowlGame, type ZBowlSeason,
@@ -17,6 +18,7 @@ import {
 import styles from "./bowl-games.module.css";
 import { bowlSeasonGames, currentBowlSeason, ZBOWL_ENTRY_FIELDS } from "./bowl-games-data";
 import { BowlGamesHeader } from "./bowl-games-header";
+import type { AccountSignOutScope } from "../zmm/account-menu";
 import { PlayoffBracket } from "./playoff-bracket";
 import { PrintableBowlBracket } from "./printable-bowl-bracket";
 import { PrintBracketDialog, type PrintBracketMode } from "../bracket/print-bracket-dialog";
@@ -27,6 +29,7 @@ const KICKOFF = new Intl.DateTimeFormat("en-US", {
   hour: "numeric", minute: "2-digit", timeZoneName: "short",
 });
 const NEW_ENTRY = "new";
+const VENMO_PROFILE_URL = "https://venmo.com/u/Luke-Zerona";
 
 type Schedule = { season: ZBowlSeason; games: ZBowlGame[] };
 type Editor = { id: string | null; name: string; picks: Record<string, string>; tiebreak: string };
@@ -86,11 +89,12 @@ export default function BowlGamesPage() {
   const [entries, setEntries] = useState<ZBowlEntry[]>([]);
   const [draft, setDraft] = useState<Editor | null>(null);
   const [baseline, setBaseline] = useState<Editor | null>(null);
-  const [message, setMessage] = useState<{ text: string; error?: boolean; warning?: boolean } | null>(null);
+  const [message, setMessage] = useState<{ text: string; error?: boolean; warning?: boolean; paymentReminder?: boolean } | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "empty" | "error">("loading");
   const [saving, setSaving] = useState(false);
   const [saveSucceeded, setSaveSucceeded] = useState(false);
   const [familyBusy, setFamilyBusy] = useState(false);
+  const [deletingEntry, setDeletingEntry] = useState(false);
   const [familyAction, setFamilyAction] = useState<"rename" | "add" | null>(null);
   const [familyName, setFamilyName] = useState("");
   const [showPrintOptions, setShowPrintOptions] = useState(false);
@@ -128,13 +132,13 @@ export default function BowlGamesPage() {
         return;
       }
       if (isZBowlLocked(season, Date.now())) {
-        router.replace(BOWL_GAMES_PATH);
+        router.replace(getBowlStartingEntryPath());
         return;
       }
       const [games, ownEntries] = await Promise.all([
         bowlSeasonGames(db, season.season_key),
         db.from("zbowl_entries").select(ZBOWL_ENTRY_FIELDS).eq("season_key", season.season_key)
-          .eq("user_id", auth.data.user.id).order("created_at"),
+          .eq("user_id", auth.data.user.id).order("created_at").order("id"),
       ]);
       if (canceled) return;
       if (games.error || ownEntries.error) throw new Error("Could not load picks");
@@ -164,10 +168,12 @@ export default function BowlGamesPage() {
   const locked = !schedule || isZBowlLocked(schedule.season, now);
   const cutoffReached = schedule !== null && locked;
   const dirty = !cutoffReached && draft !== baseline;
-  const busy = saving || familyBusy;
+  const busy = saving || familyBusy || deletingEntry;
+  const selectedEntryIndex = entries.findIndex((entry) => entry.id === draft?.id);
+  const canDeleteEntry = selectedEntryIndex > 0;
   useEffect(() => {
     if (!cutoffReached) return;
-    const timer = window.setTimeout(() => router.replace(BOWL_GAMES_PATH), 2_000);
+    const timer = window.setTimeout(() => router.replace(getBowlStartingEntryPath()), 2_000);
     return () => window.clearTimeout(timer);
   }, [cutoffReached, router]);
 
@@ -272,6 +278,46 @@ export default function BowlGamesPage() {
     }
   }
 
+  async function deleteEntry() {
+    const db = supabase;
+    if (!db || !schedule || !draft?.id || !canDeleteEntry || busy) return;
+    if (isZBowlLocked(schedule.season, Date.now())) {
+      setNow(Date.now());
+      setMessage({ error: true, text: "Entries are locked. Your brackets weren’t changed." });
+      return;
+    }
+    if (!window.confirm(`Delete ${draft.name}’s bracket and discard any unsaved changes to it? This cannot be undone.`)) return;
+
+    setDeletingEntry(true);
+    setMessage(null);
+    try {
+      const { data: deleted, error } = await db.from("zbowl_entries").delete()
+        .eq("id", draft.id).eq("season_key", schedule.season.season_key).select("id").maybeSingle();
+      if (error || !deleted) {
+        const lockPassed = isZBowlLocked(schedule.season, Date.now());
+        setNow(Date.now());
+        setMessage({ error: true, text: lockPassed || /picks are locked/i.test(error?.message ?? "")
+          ? "Entries are locked. Your bracket wasn’t deleted."
+          : "We couldn’t delete this bracket. Refresh and try again." });
+        return;
+      }
+
+      const remaining = entries.filter((entry) => entry.id !== deleted.id);
+      const primary = readEditor(remaining[0]);
+      setEntries(remaining);
+      setDraft(primary);
+      setBaseline(primary);
+      setShowMissing(false);
+      setSaveSucceeded(false);
+      setFamilyAction(null);
+      setMessage({ text: "Extra bracket deleted." });
+    } catch {
+      setMessage({ error: true, text: "We couldn’t delete this bracket. Refresh and try again." });
+    } finally {
+      setDeletingEntry(false);
+    }
+  }
+
   function pick(gameKey: string, teamId: string) {
     if (!schedule || locked || busy) return;
     setDraft((old) => old && ({ ...old, picks: changeZBowlPick(schedule.games, old.picks, gameKey, teamId) }));
@@ -336,7 +382,7 @@ export default function BowlGamesPage() {
           missingCount > 0 ? `${missingCount} pick${missingCount === 1 ? "" : "s"}` : "",
           missing.tiebreak ? "the championship tiebreaker" : "",
         ].filter(Boolean).join(" and ")}.`,
-      } : { text: "All picks and your tiebreaker are saved." });
+      } : { text: "All picks and your tiebreaker are saved.", paymentReminder: !schedule.season.is_practice });
     } catch {
       setMessage({ error: true, text: "Your picks couldn’t be saved. Please try again." });
     } finally {
@@ -344,11 +390,11 @@ export default function BowlGamesPage() {
     }
   }
 
-  async function signOut() {
+  async function signOut(scope: AccountSignOutScope) {
     if (!allowLeaving()) return;
-    const result = await supabase?.auth.signOut({ scope: "local" });
-    if (!result?.error) router.replace(BOWL_SIGN_IN_PATH);
-    else setMessage({ error: true, text: "Couldn’t sign out. Please try again." });
+    const result = await supabase?.auth.signOut({ scope });
+    if (result?.error) throw result.error;
+    router.replace(BOWL_SIGN_IN_PATH);
   }
 
   function printBracket(mode: PrintBracketMode) {
@@ -370,7 +416,7 @@ export default function BowlGamesPage() {
       <main className={styles.page}>
         <div className={styles.content}>
           <section className={styles.panel}>
-            <p role="status">Entries are locked. Opening Tournament Central…</p>
+            <p role="status">Entries are locked. Opening your results view…</p>
           </section>
         </div>
       </main>
@@ -430,7 +476,7 @@ export default function BowlGamesPage() {
                     <button className={styles.secondary} type="button" aria-label="Cancel bracket name change" onClick={() => setFamilyAction(null)} disabled={busy}><X size={17} aria-hidden="true" /></button>
                   </form>
                 ) : (
-                  <div className={styles.familyControls}>
+                  <div className={styles.familyControls} data-can-delete={canDeleteEntry || undefined}>
                     <span className={styles.picker}>
                       <select aria-label="Choose a family bracket" value={draft.id ?? NEW_ENTRY} onChange={(event) => switchEntry(event.target.value)} disabled={busy}>
                         {!draft.id && <option value={NEW_ENTRY}>{draft.name.trim() || "New entry"} (unsaved)</option>}
@@ -443,6 +489,13 @@ export default function BowlGamesPage() {
                       onClick={() => openFamilyAction("rename")} disabled={locked || busy}><Pencil size={15} aria-hidden="true" /></button>
                     <button className={styles.secondary} type="button" aria-label="Add another family bracket" title="Add another family bracket"
                       onClick={() => openFamilyAction("add")} aria-expanded={familyAction === "add"} disabled={locked || busy || !draft.id}><Plus size={17} aria-hidden="true" /></button>
+                    {canDeleteEntry && (
+                      <button className={`${styles.secondary} ${styles.deleteEntry}`} type="button"
+                        aria-label={`Delete ${draft.name} bracket`} title="Delete this extra bracket"
+                        onClick={() => void deleteEntry()} disabled={locked || busy}>
+                        {deletingEntry ? <LoaderCircle className={bracketStyles.spinner} size={17} aria-hidden="true" /> : <Trash2 size={17} aria-hidden="true" />}
+                      </button>
+                    )}
                   </div>
                 )}
                 {familyAction === "add" && (
@@ -456,7 +509,14 @@ export default function BowlGamesPage() {
               </section>
 
               {message && <p className={styles.notice} data-error={Boolean(message.error)} data-warning={Boolean(message.warning)}
-                role={message.error || message.warning ? "alert" : "status"}>{message.text}</p>}
+                data-payment-reminder={message.paymentReminder || undefined} role={message.error || message.warning ? "alert" : "status"}>
+                {message.paymentReminder ? (
+                  <>
+                    Bracket saved! Please send the $10 entry fee on Venmo to{" "}
+                    <a href={VENMO_PROFILE_URL} target="_blank" rel="noopener noreferrer">@Luke-Zerona</a>.
+                  </>
+                ) : message.text}
+              </p>}
             </div>
 
             <div className={styles.hero}>

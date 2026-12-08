@@ -62,9 +62,8 @@ function emailShell(input: {
   heading: string;
   preview: string;
   body: string;
-  appUrl: string;
-  actionLabel: string;
-  actionUrl: string;
+  actionLabel?: string;
+  actionUrl?: string;
   footer?: string;
 }) {
   const logoUrl = env("ZMM_LOGO_URL") || DEFAULT_LOGO_URL;
@@ -82,9 +81,9 @@ function emailShell(input: {
             <div style="color:#16a9eb;font-size:12px;font-weight:700;letter-spacing:2px;text-align:center;">${escapeHtml(input.eyebrow)}</div>
             <h1 style="margin:12px 0 22px;font-size:28px;line-height:1.2;color:#f7fbfd;text-align:center;">${escapeHtml(input.heading)}</h1>
             ${input.body}
-            <div style="margin-top:26px;text-align:center;">
+            ${input.actionLabel && input.actionUrl ? `<div style="margin-top:26px;text-align:center;">
               <a href="${escapeHtml(input.actionUrl)}" style="display:inline-block;padding:14px 24px;background:#16a9eb;color:#001018;text-decoration:none;font-size:16px;font-weight:700;border-radius:9px;">${escapeHtml(input.actionLabel)}</a>
-            </div>
+            </div>` : ""}
             ${input.footer ?? ""}
           </td></tr>
         </table>
@@ -93,6 +92,28 @@ function emailShell(input: {
     </table>
   </body>
 </html>`;
+}
+
+export function renderEmailHealthCheck(): EmailContent {
+  const status = "ZMM's production email service accepted this weekly test.";
+  const detail = "This check uses the same Brevo API key as tournament announcements and bracket reminders.";
+  const nextStep = "No action is needed.";
+
+  return {
+    subject: "ZMM production email check",
+    textContent: [status, detail, nextStep].join("\n\n"),
+    htmlContent: emailShell({
+      eyebrow: "WEEKLY HEALTH CHECK",
+      heading: "Production email check",
+      preview: status,
+      body: `
+        <div style="padding:18px;background:#020d14;border:1px solid #1c4d68;border-radius:12px;text-align:center;">
+          <p style="margin:0 0 10px;color:#f7fbfd;font-size:16px;line-height:1.65;"><strong>${escapeHtml(status)}</strong></p>
+          <p style="margin:0;color:#a9c0cd;font-size:15px;line-height:1.65;">${escapeHtml(detail)}</p>
+        </div>
+        <p style="margin:20px 0 0;color:#9ab0be;font-size:14px;line-height:1.6;text-align:center;">${escapeHtml(nextStep)}</p>`,
+    }),
+  };
 }
 
 export function renderCommissionerReadyEmail(
@@ -138,7 +159,6 @@ export function renderCommissionerReadyEmail(
       heading: `${summary.seasonYear} field is ready`,
       preview: "The ZMM bracket field passed validation and is waiting for your approval.",
       body,
-      appUrl: config.app_url,
       actionLabel: "Review and approve",
       actionUrl: reviewUrl,
     }),
@@ -171,7 +191,6 @@ export function renderFieldChangedEmail(
       heading: "Manual review required",
       preview: "The tournament field changed after the family announcement.",
       body,
-      appUrl: config.app_url,
       actionLabel: "Review ZMM now",
       actionUrl: reviewUrl,
     }),
@@ -238,7 +257,6 @@ export function renderFamilyLaunchEmail(
       heading: "Welcome back to the madness",
       preview: `The ${summary.seasonYear} ZMM bracket is ready. Make your picks before ${deadline}.`,
       body,
-      appUrl,
       actionLabel: "Make your picks",
       actionUrl: `${appUrl}/march-madness-selection`,
     }),

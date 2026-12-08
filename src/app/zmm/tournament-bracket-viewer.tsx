@@ -19,7 +19,7 @@ import {
   TournamentBracketCanvas,
 } from "./tournament-bracket-canvas";
 import { MobileTournamentBracket } from "./mobile-tournament-bracket";
-import { buildActualResults } from "./tournament-utils";
+import { buildActualResults, getConfirmedTournamentGameIds } from "./tournament-utils";
 import { useMobileTournamentViewport } from "./use-mobile-tournament-viewport";
 import styles from "./march-madness.module.css";
 
@@ -69,9 +69,14 @@ export function TournamentBracketViewer({
   const playerBracket = selectedBracket
     ? deriveBracket(model, selectedBracket.picks)
     : null;
-  const actualPicks = useMemo(
-    () => buildActualResults(model, games).actualPicks,
+  const actualOutcome = useMemo(
+    () => buildActualResults(model, games),
     [games, model],
+  );
+  const { actualPicks } = actualOutcome;
+  const confirmedGameIds = useMemo(
+    () => getConfirmedTournamentGameIds(model, games, actualOutcome),
+    [model, games, actualOutcome],
   );
   const masterPrintableBracket = useMemo(
     () => deriveBracket(model, actualPicks),
@@ -102,7 +107,7 @@ export function TournamentBracketViewer({
   }, [actualPicks, selectedBracket]);
   const displayedView: BracketView | null =
     selectedValue === MASTER_VALUE
-      ? { type: "master", games, fieldOnly: masterOnly }
+      ? { type: "master", games, confirmedGameIds, fieldOnly: masterOnly }
       : selectedBracket && playerBracket
         ? {
             type: "player",

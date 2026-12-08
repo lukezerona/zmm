@@ -35,6 +35,15 @@ const tournamentNavigation = load("src/lib/tournament-navigation.ts", {});
 const entryCountdown = load("src/lib/entry-countdown.ts", {});
 const recoveryRules = load("src/lib/password-recovery.ts", {});
 const authNavigation = load("src/lib/auth-navigation.ts", {});
+const bowlRules = load("src/lib/zbowl.ts", {
+  "./eastern-game-day": load("src/lib/eastern-game-day.ts", {}),
+});
+const bracketTypes = load("src/app/bracket/bracket-types.ts", {});
+const bracketRules = load("src/app/bracket/bracket-utils.ts", { "./bracket-types": bracketTypes });
+const zmmRules = load("src/app/zmm/tournament-utils.ts", {
+  "../bracket/bracket-types": bracketTypes,
+  "../bracket/bracket-utils": bracketRules,
+});
 const request = (body) => new Request("https://zmm.example.test/api/auth/recover", {
   method: "POST", body: JSON.stringify(body),
 });
@@ -101,6 +110,16 @@ test("only the commissioner can relink one unassigned entry without editing pick
   assert.equal((await call()).status, 409);
 });
 
+test("entry countdowns show seconds with days remaining and round up to the cutoff", () => {
+  const { formatEntryCountdown } = entryCountdown;
+  assert.equal(formatEntryCountdown(90_061_000), "1d 1h 1m 01s");
+  assert.equal(formatEntryCountdown(3_600_000), "1h 0m 00s");
+  assert.equal(formatEntryCountdown(59_000), "0m 59s");
+  assert.equal(formatEntryCountdown(1), "0m 01s");
+  assert.equal(formatEntryCountdown(0), "0m 00s");
+  assert.equal(formatEntryCountdown(-1_000), "0m 00s");
+});
+
 function recoveryFixture(result, configured = true) {
   const calls = [];
   const { POST } = load("src/app/api/auth/recover/route.ts", {
@@ -153,14 +172,14 @@ test("an address containing a plus sign is treated like any other email, not rew
   assert.equal(calls[0][0], "family+tag@example.test");
 });
 
-function renderWithHooks(file, imports, globals = {}) {
+function renderWithHooks(file, imports, globals = {}, exportName = "default") {
   const state = [], refs = [], effects = [], deps = [];
   let stateIndex, refIndex, effectIndex;
   const jsx = (type, props) => ({ type, props });
   const react = {
     useState(initial) {
       const i = stateIndex++;
-      if (!(i in state)) state[i] = initial;
+      if (!(i in state)) state[i] = typeof initial === "function" ? initial() : initial;
       return [state[i], (value) => { state[i] = typeof value === "function" ? value(state[i]) : value; }];
     },
     useEffect(fn, nextDeps) {
@@ -171,6 +190,7 @@ function renderWithHooks(file, imports, globals = {}) {
       }
     },
     useMemo: (fn) => fn(),
+    useCallback: (fn) => fn,
     useSyncExternalStore: (_, getSnapshot) => getSnapshot(),
     useRef(initial) {
       const i = refIndex++;
@@ -182,11 +202,10 @@ function renderWithHooks(file, imports, globals = {}) {
     "next/image": { default: "image" },
     "@/components/game-branding": { ZeronaGamesLogo: "zerona-games-logo", ZmmHeaderBrand: "zmm-header-brand" },
     "@/lib/tournament-navigation": tournamentNavigation,
-    "@/lib/entry-countdown": entryCountdown,
     ...imports,
-  }, globals).default;
+  }, globals)[exportName];
   return {
-    render() { stateIndex = refIndex = effectIndex = 0; return Component(); },
+    render(props) { stateIndex = refIndex = effectIndex = 0; return Component(props); },
     async runEffects() {
       effects.splice(0).forEach((fn) => fn());
       await new Promise((resolve) => setImmediate(resolve));
@@ -200,6 +219,404 @@ function nodes(tree) {
   return [tree, ...nodes(tree.props.children)];
 }
 
+test("the Tournament Central countdown disappears at cutoff and stops ticking", async () => {
+  let now = Date.parse("2026-12-07T07:00:00Z");
+  let timerId = 0;
+  let expires = 0;
+  const timers = new Map();
+  const listeners = new Map();
+  const ui = renderWithHooks("src/components/entry-deadline-countdown.tsx", {
+    "@/lib/entry-countdown": entryCountdown,
+  }, {
+    Date: { now: () => now, parse: Date.parse },
+    window: {
+      setTimeout(fn, delay) { timers.set(++timerId, { fn, delay }); return timerId; },
+      clearTimeout(id) { timers.delete(id); },
+    },
+    document: {
+      addEventListener(name, fn) { listeners.set(name, fn); },
+      removeEventListener(name) { listeners.delete(name); },
+    },
+  });
+  const props = { deadline: "2026-12-07T07:00:02Z", onExpire: () => { expires++; } };
+  const currentLabel = () => nodes(ui.render(props)).find((node) => node.type === "strong")?.props.children;
+  assert.equal(currentLabel(), "0m 02s");
+  await ui.runEffects();
+  const advance = () => {
+    const [{ fn, delay }] = timers.values();
+    now += delay;
+    fn();
+  };
+  advance();
+  assert.equal(currentLabel(), "0m 01s");
+  advance();
+  assert.equal(ui.render(props), null);
+  assert.equal(expires, 1);
+  assert.equal(timers.size, 0);
+  assert.equal(listeners.size, 0);
+});
+
+test("Z-Bowl cards show live and final scores without assigning real scores to projected picks", () => {
+  const jsx = (type, props) => ({ type, props });
+  const { BowlResultCard } = load("src/app/bowl-games/bowl-games-result-card.tsx", {
+    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+    "@/lib/zbowl": bowlRules,
+    "../zmm/overflow-name": { OverflowName: "overflow-name" },
+  });
+  const top = { id: "1", name: "Top Team", seed: 1 };
+  const bottom = { id: "2", name: "Bottom Team" };
+  const game = { title: "Test Bowl", status: "live", top_score: 17, bottom_score: 0,
+    period: 3, clock: "6:42", kickoff_at: "2026-12-07T07:00:00Z" };
+  const render = (overrides = {}, props = {}) => nodes(BowlResultCard({
+    matchup: { game: { ...game, ...overrides }, top, bottom, winner: top }, ...props,
+  }));
+  const textValues = (card) => card.map((node) => node.props.children);
+  const scores = (card) => card.filter((node) => node.type === "b" &&
+    [17, 0].includes(node.props.children)).map((node) => node.props.children);
+
+  assert.ok(textValues(render()).includes("Live · Q3 · 6:42"));
+  assert.ok(textValues(render({ period: 6, clock: null })).includes("Live · 2OT"));
+  assert.deepEqual(scores(render()), [17, 0]);
+  assert.ok(textValues(render({ status: "final" })).includes("Final"));
+  assert.deepEqual(scores(render({ status: "final" })), [17, 0]);
+  assert.deepEqual(scores(render({ status: "scheduled" })), []);
+  assert.deepEqual(scores(render({}, { playerBracket: true })), []);
+
+  const pending = nodes(BowlResultCard({ compact: true, inSpreadsheet: true, showGameDetails: false,
+    matchup: { game: { ...game, status: "scheduled" }, top, bottom: { id: "tbd", name: "TBD", seed: 2 } },
+  }));
+  const pendingRows = pending.filter((node) => node.props["data-seeded"] !== undefined);
+  assert.equal(pendingRows.length, 2);
+  assert.deepEqual(pending.filter((node) => node.type === "overflow-name").map((node) => node.props.text), ["Top Team"]);
+  assert.ok(pendingRows[1].props.children.every((child) => child == null || child === false));
+  assert.ok(pending.some((node) => node.type === "span" && node.props.children === "TBD"));
+  assert.ok(textValues(render({ status: "scheduled" }, { compact: true, inSpreadsheet: true })).includes("Dec 7, 2:00 AM EST"));
+});
+
+test("ZMM spreadsheet and results show TBD for unscheduled games and keep unknown team rows blank", () => {
+  const jsx = (type, props) => ({ type, props });
+  for (const [file, expectedCards] of [["spreadsheet/page.tsx", 1], ["tournament-bracket-canvas.tsx", 2], ["mobile-tournament-bracket.tsx", 1]]) {
+    const source = fs.readFileSync(new URL(`../src/app/zmm/${file}`, import.meta.url), "utf8");
+    assert.equal(source.match(/<MasterGameCard\b(?:(?!<MasterGameCard)[\s\S])*?\bhideTbdTeamNames\b\s+unscheduledText="TBD"/g)?.length, expectedCards);
+  }
+  const { MasterGameCard } = load("src/app/zmm/tournament-bracket-canvas.tsx", {
+    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+    "./overflow-name": { OverflowName: "overflow-name" },
+    "./tournament-utils": zmmRules,
+  });
+  const props = { matchupId: "championship", roundNumber: 6, teamOrder: new Map(), hideTbdTeamNames: true };
+  const card = nodes(MasterGameCard({ ...props, unscheduledText: "TBD" }));
+  const names = card.filter((node) => node.type === "strong");
+  assert.equal(names.length, 2);
+  assert.ok(names.every((node) => node.props.children === null));
+  assert.ok(card.filter((node) => node.type === "b").every((node) => node.props.children === null));
+  const hasTbd = (card) => card.some((node) => node.type === "span" && Array.isArray(node.props.children) && node.props.children.includes("TBD"));
+  assert.equal(hasTbd(card), true);
+  assert.equal(hasTbd(nodes(MasterGameCard(props))), false);
+});
+
+test("ZMM releases the tipoff and broadcast only once the actual feeder winners match", () => {
+  const labels = ["Round of 64", "Round of 32", "Sweet 16", "Elite Eight", "Final Four", "Championship"];
+  const codes = ["ROUND_OF_64", "ROUND_OF_32", "SWEET_16", "ELITE_8", "FINAL_FOUR", "CHAMPIONSHIP"];
+  const regionGames = bracketTypes.REGIONS.flatMap((region) => {
+    const seeds = [1, 16, 8, 9, 5, 12, 4, 13, 6, 11, 3, 14, 7, 10, 2, 15];
+    return Array.from({ length: 4 }, (_, depth) => {
+      const stride = 2 ** depth;
+      return Array.from({ length: 8 / stride }, (_, i) => ({
+        espn_event_id: `${region}-${depth + 1}-${i}`,
+        region, round_number: depth + 1, round_code: codes[depth],
+        starts_at: "2026-03-20T00:00:00Z", status_state: "post", completed: true,
+        broadcast: "ESPN", home_score: 80, away_score: 70, home_winner: true, away_winner: false,
+        home_team_id: `${region}:${seeds[i * 2 * stride]}`, home_team_seed: seeds[i * 2 * stride],
+        away_team_id: `${region}:${seeds[(i * 2 + 1) * stride]}`, away_team_seed: seeds[(i * 2 + 1) * stride],
+        home_team_name: `${region} ${labels[depth]} home`, away_team_name: `${region} ${labels[depth]} away`,
+      }));
+    }).flat();
+  });
+  const endGame = (id, round, home, away) => ({
+    espn_event_id: id, region: null, round_number: round, round_code: codes[round - 1],
+    starts_at: "2026-04-06T21:00:00Z", status_state: "pre", completed: false,
+    broadcast: "CBS", home_score: null, away_score: null, home_winner: false, away_winner: false,
+    home_team_id: `${home}:1`, away_team_id: `${away}:1`, home_team_seed: 1, away_team_seed: 1,
+    home_team_name: `${home} winner`, away_team_name: `${away} winner`,
+  });
+  const left = endGame("semifinal-left", 5, "east", "south");
+  const right = endGame("semifinal-right", 5, "west", "midwest");
+  const title = endGame("title", 6, "east", "west");
+  const all = [...regionGames, left, right, title];
+  const model = bracketRules.buildTournamentModel(all, 2026, {
+    season_year: 2026, left_top_region: "east", left_bottom_region: "south",
+    right_top_region: "west", right_bottom_region: "midwest",
+  });
+  assert.ok(model);
+  const next = { ...regionGames.find(({ espn_event_id }) => espn_event_id === "east-2-0"), completed: false, status_state: "pre" };
+  const r64 = regionGames.filter(({ round_number }) => round_number === 1);
+  const incomplete = r64.map((game) => game.espn_event_id === "east-1-1" ? { ...game, completed: false } : game);
+  const { getConfirmedTournamentGameIds: confirmed, showTournamentGameDetails: canShow } = zmmRules;
+  const blocked = confirmed(model, [...incomplete, next]);
+  const unlocked = confirmed(model, [...r64, next]);
+  assert.equal(canShow(next, blocked), false);
+  assert.equal(canShow(next, unlocked), true);
+  assert.equal(confirmed(model, [...r64, { ...next, away_team_id: "east:9" }]).has(next.espn_event_id), false);
+  assert.equal(confirmed(model, [...r64, { ...next, away_team_name: "TBD" }]).has(next.espn_event_id), false);
+  assert.equal(canShow({ ...r64[0], status_state: "pre", completed: false }, blocked), true);
+  assert.equal(canShow({ ...next, status_state: "in" }, blocked), true);
+  assert.equal(canShow({ ...next, status_state: "post", completed: true }, blocked), true);
+  assert.equal(confirmed(model, all).has(left.espn_event_id), true);
+  assert.equal(confirmed(model, all).has(title.espn_event_id), false);
+  const final = (game) => ({ ...game, completed: true, status_state: "post", home_winner: true });
+  assert.equal(confirmed(model, [...regionGames, final(left), right, title]).has(title.espn_event_id), false);
+  assert.equal(confirmed(model, [...regionGames, final(left), final(right), title]).has(title.espn_event_id), true);
+
+  const jsx = (type, props) => ({ type, props });
+  const { MasterGameCard } = load("src/app/zmm/tournament-bracket-canvas.tsx", {
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "./overflow-name": { OverflowName: "overflow-name" },
+    "./tournament-utils": zmmRules,
+  });
+  const props = { game: next, roundNumber: 2, teamOrder: new Map(), unscheduledText: "TBD", hideTbdTeamNames: true };
+  const pending = JSON.stringify(MasterGameCard({ ...props, confirmedGameIds: blocked }));
+  const visible = JSON.stringify(MasterGameCard({ ...props, confirmedGameIds: unlocked }));
+  assert.match(pending, /TBD/);
+  assert.doesNotMatch(pending, /ESPN|Mar 19/);
+  assert.match(visible, /ESPN/);
+  assert.match(visible, /Mar 19/);
+});
+
+test("Z-Bowl playoff results use TBD only until the schedule can be shown", () => {
+  const jsx = (type, props) => ({ type, props });
+  const zbowl = bowlRules;
+  const { BowlResultCard } = load("src/app/bowl-games/bowl-games-result-card.tsx", {
+    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+    "@/lib/zbowl": zbowl,
+    "../zmm/overflow-name": { OverflowName: "overflow-name" },
+  });
+  const { PlayoffBracket } = load("src/app/bowl-games/playoff-bracket.tsx", {
+    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+    react: { useMemo: (fn) => fn() },
+    "@/lib/zbowl": zbowl,
+    "../bracket/use-mobile-round-motion": {},
+    "./bowl-games-result-card": { BowlResultCard },
+  });
+  const title = "Test Championship";
+  function renderStatus(status, confirmed = false) {
+    const game = { game_key: "final", title, round_number: 4, is_championship: true, kickoff_at: "2026-12-07T07:00:00Z", status };
+    const matchup = { game, top: null, bottom: null, winner: null };
+    const bracket = PlayoffBracket({ matchups: [matchup], results: true, confirmedMatchups: new Set(confirmed ? [game.game_key] : []) });
+    const { type: PickCard, props } = nodes(bracket).find((node) => node.props.matchup === matchup);
+    const card = PickCard(props).props.children;
+    return nodes(card.type(card.props)).filter((node) => node.type === "span").map((node) => node.props.children);
+  }
+  assert.deepEqual(renderStatus("scheduled"), ["TBD"]);
+  assert.deepEqual(renderStatus("scheduled", true), ["Dec 7, 2:00 AM EST"]);
+  assert.deepEqual(renderStatus("final"), ["Final"]);
+});
+
+test("Z-Bowl only links to the picks editor while entries are open", () => {
+  const jsx = (type, props) => ({ type, props });
+  const { BowlGamesHeader } = load("src/app/bowl-games/bowl-games-header.tsx", {
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "next/image": { default: "image" },
+    "next/link": { default: "link" },
+    "@/components/game-branding": { GameHeaderBrand: "game-brand" },
+    "@/lib/tournament-navigation": tournamentNavigation,
+    "../zmm/account-menu": { AccountMenu: "account-menu" },
+    "../zmm/view-switcher": { TournamentViewSwitcher: "views" },
+  });
+  const showsPicks = (view, picksOpen) => nodes(BowlGamesHeader({
+    username: "familyplayer", view, picksOpen, onSignOut() {},
+  })).some((node) => node.props.href === "/bowl-game-selection");
+  assert.equal(showsPicks("central", true), true);
+  assert.equal(showsPicks("central", false), false);
+  assert.equal(showsPicks("history", true), false);
+  const archive = nodes(BowlGamesHeader({ username: "familyplayer", view: "spreadsheet", archiveYear: 2025,
+    isCommissioner: true, spreadsheetAvailable: true, onSignOut() {} }));
+  const views = archive.find((node) => node.type === "views").props;
+  assert.equal(views.bracketsHref, "/z-bowl/history?season=2025");
+  assert.equal(views.spreadsheetHref, "/z-bowl/spreadsheet?season=2025");
+  assert.ok(archive.some((node) => node.props.href === "/z-bowl/commissioner?returnTo=%2Fz-bowl%2Fspreadsheet%3Fseason%3D2025"));
+});
+
+test("Z-Bowl picks respect the cutoff, delete only extras, and show the right save confirmation", async (t) => {
+  const deadline = "2026-12-07T07:00:00Z";
+  const end = Date.parse(deadline);
+  function setup(start, savedEntries = [], { games = [], practice = false, saveError = false, startingScreen = "brackets" } = {}) {
+    const season = { entries_lock_at: deadline, season_key: "replay", is_practice: practice };
+    let now = start;
+    let tick;
+    let departure;
+    let acceptDelete = false;
+    let allowDelete = false;
+    const redirects = [];
+    const deletes = [];
+    const client = {
+      auth: { getUser: async () => ({ data: { user: { id: userId } } }) },
+      from(table) {
+        return {
+          select() { return this; }, eq() { return this; },
+          maybeSingle: async () => ({ data: { username: "familyplayer" } }),
+          order() {
+            assert.equal(table, "zbowl_entries");
+            return this;
+          },
+          then(resolve) { return resolve({ data: savedEntries }); },
+          insert(values) {
+            assert.equal(table, "zbowl_entries");
+            return {
+              select() { return this; },
+              single: async () => saveError
+                ? { error: { message: "fixture save failed" }, data: null }
+                : { error: null, data: { ...values, id: "saved" } },
+            };
+          },
+          delete() {
+            assert.equal(table, "zbowl_entries");
+            const filters = {};
+            deletes.push(filters);
+            return {
+              eq(column, value) { filters[column] = value; return this; },
+              select() { return this; },
+              maybeSingle: async () => ({ data: allowDelete ? { id: filters.id } : null }),
+            };
+          },
+        };
+      },
+    };
+    const route = { replace: (path) => redirects.push(path) };
+    const preference = load("src/lib/tournament-preference.ts", { "./tournament-navigation": tournamentNavigation }, {
+      window: { localStorage: { getItem: (key) => key === "zbowl:starting-screen" ? startingScreen : null } },
+    });
+    const ui = renderWithHooks("src/app/bowl-games/bowl-games-picks.tsx", {
+      "next/navigation": { useRouter: () => route },
+      "react-dom": { flushSync: (fn) => fn() },
+      "@/components/game-loading-screen": { GameLoadingScreen: "game-loading" },
+      "@/lib/commissioner": { isCommissionerUser: () => false },
+      "@/lib/entry-countdown": entryCountdown,
+      "@/lib/supabase": { supabase: client },
+      "@/lib/tournament-preference": preference,
+      "@/lib/zbowl": bowlRules,
+      "./bowl-games-data": {
+        currentBowlSeason: async () => ({ data: season }),
+        bowlSeasonGames: async () => ({ data: games }),
+      },
+      "./bowl-games-header": { BowlGamesHeader: "bowl-header" },
+      "./playoff-bracket": { PlayoffBracket: "playoff-bracket" },
+      "./printable-bowl-bracket": { PrintableBowlBracket: "printable-bowl-bracket" },
+      "../bracket/print-bracket-dialog": { PrintBracketDialog: "print-dialog" },
+    }, {
+      Date: class extends Date { static now() { return now; } },
+      window: {
+        setInterval(fn) { tick = fn; return 1; },
+        clearInterval() {},
+        setTimeout(fn) { departure = fn; return 2; },
+        clearTimeout() {},
+        confirm: () => acceptDelete,
+      },
+      document: { addEventListener() {}, removeEventListener() {} },
+    });
+    return {
+      ...ui, redirects,
+      deletes,
+      confirmDeletes() { acceptDelete = true; },
+      allowDeletes() { allowDelete = true; },
+      reachCutoff() { now = end; tick(); },
+      finishRedirect() { departure(); },
+    };
+  }
+
+  const oldLink = setup(end);
+  oldLink.render();
+  await oldLink.runEffects();
+  assert.deepEqual(oldLink.redirects, ["/z-bowl"]);
+
+  const editing = setup(end - 1_000);
+  editing.render();
+  await editing.runEffects();
+  assert.ok(nodes(editing.render()).some((node) => node.props["aria-label"] === "Save picks"));
+  await editing.runEffects();
+  editing.reachCutoff();
+  assert.ok(nodes(editing.render()).some((node) => node.props.role === "status"));
+  assert.equal(nodes(editing.render()).some((node) => node.props["aria-label"] === "Save picks"), false);
+  await editing.runEffects();
+  editing.finishRedirect();
+  assert.deepEqual(editing.redirects, ["/z-bowl"]);
+
+  await t.test("spreadsheet preference is honored at cutoff and when opening an already-locked editor", async () => {
+    const preferences = { startingScreen: "spreadsheet" };
+    const alreadyLocked = setup(end, [], preferences);
+    alreadyLocked.render();
+    await alreadyLocked.runEffects();
+    assert.deepEqual(alreadyLocked.redirects, ["/z-bowl?start=1"]);
+
+    const open = setup(end - 1_000, [], preferences);
+    open.render();
+    await open.runEffects();
+    open.render();
+    await open.runEffects();
+    open.reachCutoff();
+    open.render();
+    await open.runEffects();
+    open.finishRedirect();
+    assert.deepEqual(open.redirects, ["/z-bowl?start=1"]);
+  });
+
+  const family = setup(end - 2_000, [
+    { id: "primary", display_name: "Alex", picks: {}, tiebreaker_total: null },
+    { id: "extra", display_name: "Morgan", picks: {}, tiebreaker_total: null },
+  ]);
+  family.render();
+  await family.runEffects();
+  const control = (label) => nodes(family.render()).find(({ props }) => props["aria-label"] === label);
+  assert.equal(control("Delete Alex bracket"), undefined);
+  control("Choose a family bracket").props.onChange({ target: { value: "extra" } });
+  await control("Delete Morgan bracket").props.onClick();
+  assert.equal(family.deletes.length, 0, "cancelling must not issue a delete");
+  family.confirmDeletes();
+  await control("Delete Morgan bracket").props.onClick();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(control("Choose a family bracket").props.value, "extra", "a denied delete must leave the entry selected");
+  family.allowDeletes();
+  await control("Delete Morgan bracket").props.onClick();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(family.deletes, [
+    { id: "extra", season_key: "replay" },
+    { id: "extra", season_key: "replay" },
+  ]);
+  assert.equal(control("Choose a family bracket").props.value, "primary");
+  assert.equal(control("Delete Alex bracket"), undefined);
+  assert.equal(nodes(family.render()).some(({ type, props }) => type === "option" && props.value === "extra"), false);
+
+  const fixture = JSON.parse(fs.readFileSync(new URL("./fixtures/zbowl-2025-practice.json", import.meta.url)));
+  const game = { ...fixture.games[0], kickoff_at: deadline, status: "scheduled" };
+  for (const scenario of [
+    { title: "a complete official bracket links to Venmo", complete: true, showPayment: true },
+    { title: "an incomplete draft only warns about missing picks", complete: false },
+    { title: "a practice bracket does not ask for real payment", complete: true, practice: true },
+    { title: "a failed save does not show the payment reminder", complete: true, saveError: true },
+  ]) {
+    await t.test(scenario.title, async () => {
+      const editor = setup(end - 1_000, [], { games: [game], ...scenario });
+      editor.render();
+      await editor.runEffects();
+      const find = (predicate) => nodes(editor.render()).find(predicate);
+      if (scenario.complete) {
+        find(({ type, props }) => type === "button" && String(props.children).startsWith("Playoff Bracket")).props.onClick();
+        find(({ type }) => type === "playoff-bracket").props.onPick(game.game_key, game.top_team.id);
+        find(({ type }) => type === "playoff-bracket").props.onTiebreakChange("45");
+      }
+      find(({ props }) => props["aria-label"] === "Save picks").props.onClick();
+      await new Promise((resolve) => setImmediate(resolve));
+
+      const paymentLink = find(({ type, props }) => type === "a" && props.href === "https://venmo.com/u/Luke-Zerona");
+      assert.equal(Boolean(paymentLink), Boolean(scenario.showPayment));
+      if (paymentLink) assert.equal(paymentLink.props.children, "@Luke-Zerona");
+      const message = find(({ type, props }) => type === "p" && ["alert", "status"].includes(props.role));
+      if (!scenario.complete) assert.match(message.props.children, /Draft saved\. Still needed/);
+      if (scenario.saveError) assert.match(message.props.children, /Your picks couldn’t be saved/);
+    });
+  }
+});
+
 const router = { push() {}, replace() {} };
 const navigation = { "next/navigation": { useRouter: () => router } };
 const submit = { preventDefault() {}, nativeEvent: { submitter: { value: "blank" } } };
@@ -210,6 +627,7 @@ test("the recovery form uses email autofill and sends the email field even after
   const ui = renderWithHooks("src/app/page.tsx", {
     ...navigation,
     "@/lib/auth-navigation": { RETURN_TO_SIGN_IN_SESSION_KEY: "fixture" },
+    "@/lib/tournament-preference": {},
     "@/lib/supabase": { supabase: { auth: { getSession: async () => ({ data: { session: null } }) } }, isSupabaseConfigured: true },
     "@/lib/tournament-lifecycle": {},
   }, {
@@ -572,19 +990,174 @@ test("March Madness uses /zmm while open entries and saved spreadsheet preferenc
   assert.equal(tournamentDestination({ phase: "picks_open" }), "/march-madness-selection");
 });
 
+test("starting screens are stored separately and Z-Bowl respects the spreadsheet lock", () => {
+  const storage = new Map([["zmm:starting-screen", "spreadsheet"]]);
+  const listeners = new Map();
+  const preference = load("src/lib/tournament-preference.ts", { "./tournament-navigation": tournamentNavigation }, {
+    Event,
+    window: {
+      localStorage: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+      addEventListener: (type, fn) => listeners.set(type, fn),
+      removeEventListener: (type) => listeners.delete(type),
+      dispatchEvent: (event) => listeners.get(event.type)?.(event),
+    },
+  });
+  assert.equal(preference.getTournamentStartingPath(), "/zmm/spreadsheet");
+  assert.equal(preference.getBowlStartingEntryPath(), "/z-bowl");
+  let updates = 0;
+  const unsubscribe = preference.subscribeToTournamentStartingScreen(() => updates++, "bowl-games");
+  preference.setTournamentStartingScreen("brackets");
+  assert.equal(updates, 0);
+  preference.setTournamentStartingScreen("spreadsheet", "bowl-games");
+  assert.equal(updates, 1);
+  assert.equal(preference.getTournamentStartingPath(), "/zmm");
+  assert.equal(preference.getBowlStartingEntryPath(), "/z-bowl?start=1");
+  assert.equal(preference.getTournamentStartingPath("bowl-games", false), "/z-bowl");
+  assert.equal(preference.getTournamentStartingPath("bowl-games", true), "/z-bowl/spreadsheet");
+  unsubscribe();
+  assert.equal(listeners.size, 0);
+});
+
+test("Z-Bowl redirects an open current spreadsheet, loads exact archive years, and rejects unavailable years", async () => {
+  const rules = bowlRules;
+  const now = Date.parse("2026-12-07T12:00:00Z");
+  const archived = { season_key: "archive", season_year: 2025, entries_lock_at: "2025-12-15T17:00:00Z" };
+  for (const { locked, requestedSeasonYear, shouldRedirect, unavailable } of [
+    { locked: false, requestedSeasonYear: null, shouldRedirect: true },
+    { locked: true, requestedSeasonYear: null, shouldRedirect: false },
+    { locked: false, requestedSeasonYear: 2025, shouldRedirect: false },
+    { locked: false, requestedSeasonYear: 2024, shouldRedirect: false, unavailable: true },
+  ]) {
+    const current = { season_key: "current", season_year: 2026, entries_lock_at: locked
+      ? "2026-12-07T12:00:00Z" : "2026-12-08T12:00:00Z" };
+    const routes = [];
+    const loadedSchedules = [];
+    const router = { replace: (href) => routes.push(href) };
+    const channel = { on() { return this; }, subscribe() { return this; } };
+    const events = { addEventListener() {}, removeEventListener() {} };
+    const ui = renderWithHooks("src/app/bowl-games/bowl-games-overview.tsx", {
+      "next/link": { default: "link" },
+      "next/navigation": { useRouter: () => router },
+      "react-dom": { flushSync: (fn) => fn() },
+      "@/components/entry-deadline-countdown": {},
+      "@/components/game-loading-screen": { GameLoadingScreen: "loading" },
+      "@/lib/commissioner": { isCommissionerUser: () => false },
+      "@/lib/supabase": { supabase: {
+        auth: { getUser: async () => ({ data: { user: { id: userId } } }) },
+        from: () => ({ select() { return this; }, eq() { return this; }, maybeSingle: async () => ({ data: { username: "player" } }) }),
+        channel: () => channel, removeChannel() {},
+      } },
+      "@/lib/tournament-preference": {},
+      "@/lib/zbowl": rules,
+      "./bowl-games-data": {
+        currentBowlSeason: async () => ({ data: current }),
+        archivedBowlSeasons: async () => [archived],
+        bowlSeasonGames: async (_, seasonKey) => {
+          loadedSchedules.push(seasonKey);
+          return { data: [] };
+        },
+        bowlStandings: async (_, seasonKey) => ({ locked: seasonKey === "archive" || locked, entries: [] }),
+      },
+      "./bowl-games-header": {},
+      "./bowl-games-game-day": {},
+      "./bowl-games-leaderboard": {},
+      "./bowl-games-spreadsheet": { BowlGamesSpreadsheet: "bowl-spreadsheet" },
+      "./bowl-games-result-card": {},
+      "./playoff-bracket": {},
+      "./printable-bowl-bracket": {},
+      "../bracket/print-bracket-dialog": {},
+      "../zmm/tournament-history-summary": {},
+    }, {
+      Date: class extends Date { static now() { return now; } },
+      document: { ...events, hidden: false },
+      navigator: { onLine: false },
+      window: { ...events, requestAnimationFrame() {}, cancelAnimationFrame() {}, setTimeout() {} },
+    }, "BowlGamesOverview");
+    const props = { view: "spreadsheet", requestedSeasonYear };
+    ui.render(props);
+    await ui.runEffects();
+    ui.render(props);
+    await ui.runEffects();
+    assert.deepEqual(routes, []);
+    const screen = ui.render(props);
+    await ui.runEffects();
+    assert.deepEqual(routes, shouldRedirect ? ["/bowl-game-selection"] : []);
+    if (shouldRedirect) assert.equal(screen.type, "loading");
+    else if (unavailable) {
+      const elements = nodes(screen);
+      assert.equal(elements.find(({ props }) => props.role === "alert")?.props.children, "That season is not available in the tournament archive yet.");
+      assert.ok(elements.some(({ props }) => props.href === "/z-bowl/history"));
+      assert.ok(!elements.some(({ type }) => type === "bowl-spreadsheet"));
+      assert.deepEqual(loadedSchedules, []);
+    }
+    else assert.equal(nodes(screen).find(({ type }) => type === "bowl-spreadsheet")?.props.season.season_year, requestedSeasonYear ?? 2026);
+  }
+});
+
+test("restoring a Bowl Games session follows its entry preference but keeps explicit picks links", async () => {
+  for (const [search, expected] of [["?game=bowl-games", "/z-bowl?start=1"], ["?game=bowl-games&view=picks", "/bowl-game-selection"]]) {
+    const routes = [];
+    const ui = renderWithHooks("src/app/page.tsx", {
+      "next/navigation": { useRouter: () => ({ replace: (path) => routes.push(path) }) },
+      "@/lib/auth-navigation": authNavigation,
+      "@/lib/tournament-preference": { getBowlStartingEntryPath: () => "/z-bowl?start=1" },
+      "@/lib/supabase": {
+        isSupabaseConfigured: true,
+        supabase: {
+          auth: { getSession: async () => ({ data: { session: { user: { id: userId } } } }) },
+          from: () => ({ select() { return this; }, eq() { return this; }, maybeSingle: async () => ({ data: { user_id: userId } }) }),
+        },
+      },
+      "@/lib/tournament-lifecycle": {},
+    }, { window: { location: { search }, sessionStorage: { getItem: () => null, removeItem() {} }, setTimeout() {} } });
+    ui.render();
+    await ui.runEffects();
+    assert.deepEqual(routes, [expected]);
+  }
+});
+
 test("commissioner links return to /zmm or the exact selected archive year and reject external destinations", () => {
-  const { resolveCommissionerReturnDestination: back, getCommissionerHref } = tournamentNavigation;
+  const { resolveCommissionerReturnDestination: back } = tournamentNavigation;
   assert.equal(back(null).href, "/zmm");
   assert.equal(back("/zmm").href, "/zmm");
   assert.equal(back("/bracket").href, "/zmm");
   assert.equal(back("/march-madness-selection").href, "/march-madness-selection");
+  assert.equal(tournamentNavigation.getCommissionerHref("/march-madness-selection"), "/zmm/commissioner?returnTo=%2Fmarch-madness-selection");
   assert.equal(back("/zmm/history?season=2025").href, "/zmm/history?season=2025");
   assert.equal(back("/zmm/spreadsheet?season=2024").href, "/zmm/spreadsheet?season=2024");
   assert.equal(back("/zmm/history?season=oops").href, "/zmm/history");
   assert.equal(back("//example.invalid/zmm").href, "/zmm");
-  assert.equal(getCommissionerHref(), "/zmm/commissioner");
-  assert.equal(getCommissionerHref("/march-madness-selection"), "/zmm/commissioner?returnTo=%2Fmarch-madness-selection");
-  assert.equal(getCommissionerHref("/zmm/history?season=2025"), "/zmm/commissioner?returnTo=%2Fzmm%2Fhistory%3Fseason%3D2025");
+  assert.equal(back("/z-bowl/history?season=2025", "bowl-games").href, "/z-bowl/history?season=2025");
+  assert.equal(back("/z-bowl/spreadsheet?season=2025", "bowl-games").href, "/z-bowl/spreadsheet?season=2025");
+  assert.equal(back("/zmm/spreadsheet?season=2025", "bowl-games").href, "/z-bowl");
+});
+
+test("commissioner headers retain the sport's Central and Return links and sign out only this session", async () => {
+  const jsx = (type, props) => ({ type, props });
+  const scopes = [];
+  const redirects = [];
+  const { CommissionerPanel } = load("src/app/commissioner/commissioner-panel.tsx", {
+    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+    "next/image": { default: "image" },
+    "next/link": { default: "link" },
+    "next/navigation": { useRouter: () => ({ replace: (path) => redirects.push(path), refresh() {} }) },
+    react: { useCallback: (fn) => fn, useEffect() {}, useMemo: (fn) => fn(), useState: (initial) => [initial === true ? false : initial] },
+    "@/lib/supabase": { supabase: { auth: { signOut: async ({ scope }) => { scopes.push(scope); } } } },
+    "@/lib/tournament-navigation": tournamentNavigation,
+  });
+  for (const [game, central, image] of [["march-madness", "/zmm", "/zmm-logo.png"], ["bowl-games", "/z-bowl", "/zbowl-logo.png"]]) {
+    const returnTo = `${central}/spreadsheet?season=2025`;
+    const header = nodes(CommissionerPanel({ game, returnTo })).find(({ type }) => type === "header");
+    const links = nodes(header).filter(({ type }) => type === "link");
+    const logo = links.find(({ props }) => props.children?.type === "image");
+    assert.equal(logo.props.href, central);
+    assert.equal(logo.props.children.props.src, image);
+    assert.ok(links.some(({ props }) => props.href === returnTo));
+    const signOut = nodes(header).find(({ type, props }) => type === "button" && props.children.includes("Sign out"));
+    await signOut.props.onClick();
+  }
+  assert.deepEqual(scopes, ["local", "local"]);
+  assert.deepEqual(redirects, ["/", "/"]);
 });
 
 test("history links stay under /zmm and retain the selected season", () => {
@@ -597,48 +1170,73 @@ test("history links stay under /zmm and retain the selected season", () => {
   assert.equal(getMarchMadnessSpreadsheetPath(2025), "/zmm/spreadsheet?season=2025");
 });
 
-test("the Games arrow is separate from the guarded Tournament Central logo link", () => {
+test("the Games dropdown follows the destination sport's preference without changing the logo link", () => {
   const jsx = (type, props) => ({ type, props });
   let open = false;
-  const { GameSwitcher, ZmmHeaderBrand } = load("src/components/game-branding.tsx", {
+  const storage = new Map();
+  const preference = load("src/lib/tournament-preference.ts", { "./tournament-navigation": tournamentNavigation }, {
+    window: { localStorage: { getItem: (key) => storage.get(key) } },
+  });
+  const { GameHeaderBrand, ZmmHeaderBrand } = load("src/components/game-branding.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx },
     react: {
+      useCallback: (fn) => fn,
       useEffect() {},
       useId: () => "games-panel",
       useRef: () => ({ current: null }),
       useState: () => [open, (update) => { open = update(open); }],
+      useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
     },
     "next/link": { default: "link" },
     "next/image": { default: "image" },
     "@/lib/tournament-navigation": tournamentNavigation,
+    "@/lib/tournament-preference": preference,
   });
-  const brand = ZmmHeaderBrand({ canNavigateHome: () => false });
+  const wrapper = ZmmHeaderBrand({ canNavigateHome: () => false });
+  assert.equal(wrapper.type, GameHeaderBrand);
+  const brand = GameHeaderBrand(wrapper.props);
   const [logo, gamesArrow] = brand.props.children;
   assert.equal(logo.props.href, "/zmm");
   assert.equal(logo.props.children.props.src, "/zmm-logo.png");
   let prevented = false;
   logo.props.onNavigate({ preventDefault: () => { prevented = true; } });
   assert.equal(prevented, true);
-  assert.equal(gamesArrow.type, GameSwitcher);
+  const GameSwitcher = gamesArrow.type;
+  assert.equal(gamesArrow.props.activeGame, "march-madness");
 
-  const switcher = GameSwitcher({});
+  const switcher = GameSwitcher(gamesArrow.props);
   const trigger = nodes(switcher).find((node) => node.props["aria-controls"] === "games-panel");
   assert.equal(trigger.props["aria-label"], "Switch games");
   assert.equal(trigger.props.children.type, "ChevronDown");
   assert.equal(trigger.props["aria-expanded"], false);
   assert.equal(nodes(switcher).find((node) => node.type === "nav").props.hidden, true);
   trigger.props.onClick();
-  const panel = nodes(GameSwitcher({})).find((node) => node.type === "nav");
+  const panel = nodes(GameSwitcher(gamesArrow.props)).find((node) => node.type === "nav");
   assert.equal(panel.props["aria-label"], "Games");
   assert.equal(panel.props.hidden, false);
   const gameNodes = nodes(panel);
   assert.equal(gameNodes.find((node) => node.props["aria-current"] === "true").props.children, "March Madness");
-  const bowl = gameNodes.find((node) => node.type === "button" && node.props.children === "Bowl Games");
-  assert.equal(bowl.props.disabled, true);
-  assert.equal(bowl.props.onClick, undefined);
-  assert.equal(bowl.props.children, "Bowl Games");
+  const getGameLink = (gameNodes, label) => {
+    const option = gameNodes.find((node) => node.props.game?.label === label);
+    return option.type(option.props).props;
+  };
+  storage.set("zmm:starting-screen", "spreadsheet");
+  const bowl = getGameLink(gameNodes, "Bowl Games");
+  assert.equal(bowl.href, "/z-bowl");
+  assert.equal(bowl.children, "Bowl Games");
+  prevented = false;
+  bowl.onNavigate({ preventDefault: () => { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(open, true);
+  storage.set("zbowl:starting-screen", "spreadsheet");
+  assert.equal(getGameLink(gameNodes, "Bowl Games").href, "/z-bowl?start=1");
   assert.equal(gameNodes.some((node) => node.props.children === "Coming soon" || node.props.children === "Zerona Games"), false);
-  assert.equal(gameNodes.some((node) => node.props.href), false);
+  const bowlPage = nodes(GameSwitcher({ activeGame: "bowl-games" }));
+  assert.equal(bowlPage.find((node) => node.props["aria-current"] === "true").props.children, "Bowl Games");
+  assert.equal(GameHeaderBrand({ activeGame: "bowl-games" }).props.children[0].props.href, "/z-bowl");
+  assert.equal(getGameLink(bowlPage, "March Madness").href, "/zmm/spreadsheet");
+  storage.set("zmm:starting-screen", "brackets");
+  assert.equal(getGameLink(bowlPage, "March Madness").href, "/zmm");
 });
 
 test("the game switch renders inside the header across March Madness views", () => {
@@ -657,6 +1255,7 @@ test("the shared account screens use the Zerona Games logo", () => {
     "next/link": { default: "link" },
     "next/image": { default: "image" },
     "@/lib/tournament-navigation": tournamentNavigation,
+    "@/lib/tournament-preference": {},
   });
   const logo = ZeronaGamesLogo({});
   assert.equal(logo.type, "image");
@@ -668,25 +1267,43 @@ test("the shared account screens use the Zerona Games logo", () => {
   }
 });
 
-test("the profile icon opens the account menu without showing a username in the header", () => {
+test("the profile menu signs out locally by default and requires confirmation to sign out everywhere", async () => {
   const jsx = (type, props) => ({ type, props });
-  let open = false;
+  let hook = 0;
+  const state = [];
+  const scopes = [];
+  const prompts = [];
+  let confirmed = false;
+  let fail = false;
   const { AccountMenu } = load("src/app/zmm/account-menu.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx },
     react: {
+      useCallback: (fn) => fn,
       useEffect() {},
       useRef: () => ({ current: null }),
-      useState: () => [open, (update) => { open = update(open); }],
+      useState: (initial) => {
+        const index = hook++;
+        state[index] ??= initial;
+        return [state[index], (update) => { state[index] = typeof update === "function" ? update(state[index]) : update; }];
+      },
       useSyncExternalStore: () => "brackets",
     },
     "next/link": { default: "link" },
     "@/lib/tournament-navigation": tournamentNavigation,
     "@/lib/tournament-preference": {},
+  }, {
+    window: { confirm: (message) => { prompts.push(message); return confirmed; } },
   });
-  const render = () => AccountMenu({
-    profile: { user_id: userId, username: "familyplayer" },
-    onSignOut: async () => {},
-  });
+  const render = () => {
+    hook = 0;
+    return AccountMenu({
+      profile: { user_id: userId, username: "familyplayer" },
+      onSignOut: async (scope) => {
+        scopes.push(scope);
+        if (fail) throw new Error("sign-out failed");
+      },
+    });
+  };
 
   const trigger = nodes(render()).find((node) => node.type === "button");
   assert.equal(trigger.props["aria-label"], "Account menu");
@@ -697,6 +1314,22 @@ test("the profile icon opens the account menu without showing a username in the 
   const dialog = nodes(render()).find((node) => node.props.role === "dialog");
   assert.ok(nodes(dialog).some((node) =>
     Array.isArray(node.props.children) && node.props.children.join("") === "@familyplayer"));
-  assert.ok(nodes(dialog).some((node) =>
-    node.type === "button" && node.props.children.includes("Sign out")));
+  const local = nodes(dialog).find((node) => node.type === "button" && node.props.children.includes("Sign out"));
+  const global = nodes(dialog).find((node) => node.type === "button" && node.props.children === "Sign out everywhere");
+  await global.props.onClick();
+  assert.deepEqual(scopes, []);
+  assert.match(prompts[0], /all browsers and devices/);
+
+  await local.props.onClick();
+  assert.deepEqual(scopes, ["local"]);
+  assert.equal(prompts.length, 1);
+  assert.equal(nodes(render()).some((node) => node.props.role === "dialog"), false);
+
+  trigger.props.onClick();
+  confirmed = true;
+  fail = true;
+  await global.props.onClick();
+  assert.deepEqual(scopes, ["local", "global"]);
+  assert.equal(prompts.length, 2);
+  assert.ok(nodes(render()).some((node) => node.props.role === "alert"));
 });

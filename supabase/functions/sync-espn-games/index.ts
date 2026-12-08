@@ -446,11 +446,21 @@ async function sha256(value: unknown): Promise<string> {
     .join("");
 }
 
-async function fetchRequiredText(url: string, label: string): Promise<string> {
+async function fetchRequiredText(
+  url: string,
+  label: string,
+  unpublishedSeasonYear?: number,
+): Promise<string> {
   const response = await fetch(url, {
     headers: { Accept: "text/html,application/javascript,application/json" },
     signal: AbortSignal.timeout(25_000),
   });
+
+  if (response.status === 404 && unpublishedSeasonYear !== undefined) {
+    throw new PairingsNotReadyError(
+      `The NCAA has not published the ${unpublishedSeasonYear} official bracket yet.`,
+    );
+  }
 
   if (!response.ok) {
     throw new Error(`${label} returned HTTP ${response.status}.`);
@@ -471,11 +481,13 @@ function normalizeOfficialRegion(value: unknown): RegionCode | null {
 
 async function fetchOfficialRegionPairings(
   seasonYear: number,
+  hasPublishedPairings: boolean,
 ): Promise<OfficialRegionPairings> {
   const bracketPageUrl = `${NCAA_BRACKET_PAGE_BASE_URL}/${seasonYear}`;
   const bracketPage = await fetchRequiredText(
     bracketPageUrl,
     "The official NCAA bracket page",
+    hasPublishedPairings ? undefined : seasonYear,
   );
   const bracketAssetPath = bracketPage.match(
     /<script[^>]+src=["']([^"']*\/march-madness-live\/Bracket\.[^"']+\.js)["']/i,
@@ -781,10 +793,13 @@ async function parseBody(req: Request): Promise<SyncRequest> {
 
 const handler = {
   fetch: withSupabase({ auth: ["secret"] }, async (req, ctx) => {
-    if (req.method !== "POST") {
+    const pairingsPreview = req.method === "GET" &&
+      new URL(req.url).searchParams.get("mode") === "pairings-preview";
+    const previewHeaders = { "Cache-Control": "no-store" };
+    if (req.method !== "POST" && !pairingsPreview) {
       return Response.json(
         { error: "Method not allowed." },
-        { status: 405, headers: { Allow: "POST" } },
+        { status: 405, headers: { Allow: "GET, POST" } },
       );
     }
 
@@ -863,7 +878,9 @@ const handler = {
     }
 
     try {
-      const body = await parseBody(req);
+      const body: SyncRequest = pairingsPreview
+        ? { mode: "pairings" }
+        : await parseBody(req);
 
       if (body.mode === "test-alert") {
         const alert = await deliverAlert({
@@ -904,28 +921,10 @@ const handler = {
         }
 
         scope = `official NCAA bracket for ${seasonYear}`;
-        stage = "ncaa-bracket";
-        let pairing: OfficialRegionPairings;
-        try {
-          pairing = await fetchOfficialRegionPairings(seasonYear);
-        } catch (error) {
-          if (error instanceof PairingsNotReadyError) {
-            return Response.json({
-              scope,
-              ready: false,
-              changed: false,
-              message: error.message,
-            }, { status: 202 });
-          }
-
-          throw error;
-        }
-
-        stage = "database-read";
         const { data: existingPairing, error: existingPairingError } =
           await ctx.supabaseAdmin
             .from("tournament_region_pairings")
-            .select("source_payload_hash, updated_at")
+            .select("pairing_source, source_payload_hash, updated_at")
             .eq("season_year", seasonYear)
             .maybeSingle();
 
@@ -935,8 +934,43 @@ const handler = {
           );
         }
 
+        stage = "ncaa-bracket";
+        let pairing: OfficialRegionPairings;
+        try {
+          pairing = await fetchOfficialRegionPairings(
+            seasonYear,
+            existingPairing?.pairing_source === "ncaa_official_bracket",
+          );
+        } catch (error) {
+          if (error instanceof PairingsNotReadyError) {
+            return Response.json({
+              scope,
+              ready: false,
+              changed: false,
+              message: error.message,
+              ...(pairingsPreview ? { preview: true } : {}),
+            }, { status: 202, headers: pairingsPreview ? previewHeaders : undefined });
+          }
+
+          throw error;
+        }
+
         const changed =
           existingPairing?.source_payload_hash !== pairing.sourcePayloadHash;
+        const pairings = {
+          left: [pairing.leftTopRegion, pairing.leftBottomRegion],
+          right: [pairing.rightTopRegion, pairing.rightBottomRegion],
+        };
+        if (pairingsPreview) {
+          return Response.json({
+            scope,
+            preview: true,
+            ready: true,
+            changed,
+            pairings,
+          }, { headers: previewHeaders });
+        }
+
         stage = "database-write";
         const { error: pairingError } = await ctx.supabaseAdmin
           .from("tournament_region_pairings")
@@ -966,10 +1000,7 @@ const handler = {
           changed,
           seasonYear: pairing.seasonYear,
           ncaaSeasonYear: pairing.ncaaSeasonYear,
-          pairings: {
-            left: [pairing.leftTopRegion, pairing.leftBottomRegion],
-            right: [pairing.rightTopRegion, pairing.rightBottomRegion],
-          },
+          pairings,
           source: "ncaa_official_bracket",
           syncedAt: attemptedAt,
         });
@@ -977,22 +1008,29 @@ const handler = {
 
       scope = requestScope(body);
       stage = "espn-request";
-      const url = new URL(ESPN_SCOREBOARD_URL);
-      url.searchParams.set("groups", "50");
-      url.searchParams.set("limit", "200");
-      url.searchParams.set("dates", scope);
-
-      const response = await fetch(url, {
-        headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(25_000),
+      const { data: scoreboard, error: transportError } = await ctx.supabaseAdmin.rpc("fetch_espn_scoreboard", {
+        p_date_scope: scope,
       });
-
-      if (!response.ok) {
-        throw new Error(`ESPN returned HTTP ${response.status}.`);
+      let payload: unknown = scoreboard;
+      if (transportError?.code === "PGRST202") {
+        // Local and dev projects may still use direct HTTP before provisioning
+        // the database transport that production uses to read ESPN reliably.
+        const url = new URL(ESPN_SCOREBOARD_URL);
+        url.searchParams.set("groups", "50");
+        url.searchParams.set("limit", "200");
+        url.searchParams.set("dates", scope);
+        const response = await fetch(url, {
+          headers: { Accept: "application/json" },
+          signal: AbortSignal.timeout(25_000),
+        });
+        if (!response.ok) throw new Error(`ESPN returned HTTP ${response.status}.`);
+        stage = "espn-response";
+        payload = await response.json();
+      } else if (transportError) {
+        throw new Error(transportError.message);
       }
 
       stage = "espn-response";
-      const payload: unknown = await response.json();
       const sourceEvents = asArray(asRecord(payload).events);
       const normalized = await Promise.all(
         sourceEvents.map((event) => normalizeEvent(event, attemptedAt)),
@@ -1120,6 +1158,12 @@ const handler = {
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown synchronization error.";
+      if (pairingsPreview) {
+        return Response.json(
+          { error: message, preview: true },
+          { status: 500, headers: previewHeaders },
+        );
+      }
       const diagnosis = diagnoseError(stage, message);
 
       await ctx.supabaseAdmin.from("espn_sync_state").upsert({

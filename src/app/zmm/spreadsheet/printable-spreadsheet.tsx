@@ -11,6 +11,7 @@ import {
   PoolBracket,
   TournamentGame,
 } from "../tournament-types";
+import { showTournamentGameDetails } from "../tournament-utils";
 import { PickColumn, PickGroup } from "./spreadsheet-order";
 import styles from "./printable-spreadsheet.module.css";
 
@@ -76,12 +77,14 @@ function teamScore(
   name: string | null,
   score: number | null,
 ) {
-  const team = `${seed ? `#${seed} ` : ""}${name || "TBD"}`;
+  const teamName = name?.trim();
+  if (!teamName || teamName.toUpperCase() === "TBD") return "";
+  const team = `${seed ? `#${seed} ` : ""}${teamName}`;
   return score === null ? team : `${team}  ${score}`;
 }
 
-function gameStatus(game: TournamentGame | undefined) {
-  if (!game) return "";
+function gameStatus(game: TournamentGame | undefined, confirmedGameIds: ReadonlySet<string>) {
+  if (!game || !showTournamentGameDetails(game, confirmedGameIds)) return "TBD";
   if (game.completed) return "Final";
   if (game.status_state === "in") {
     return `${game.status_detail || game.clock || "Live"}${
@@ -92,7 +95,7 @@ function gameStatus(game: TournamentGame | undefined) {
   const startsAt = new Date(game.starts_at);
   const time = Number.isFinite(startsAt.getTime())
     ? GAME_TIME_FORMATTER.format(startsAt)
-    : "";
+    : "TBD";
   return `${time}${time && game.broadcast ? " · " : ""}${
     game.broadcast || ""
   }`;
@@ -168,6 +171,7 @@ export function PrintableSpreadsheet({
   bracketById,
   entries,
   gameByMatchup,
+  confirmedGameIds,
   actualPicks,
   displayedOutcomePicks,
   rainManActive,
@@ -181,6 +185,7 @@ export function PrintableSpreadsheet({
   bracketById: ReadonlyMap<string, PoolBracket>;
   entries: ReadonlyMap<string, BracketEntry>;
   gameByMatchup: ReadonlyMap<string, TournamentGame>;
+  confirmedGameIds: ReadonlySet<string>;
   actualPicks: PickMap;
   displayedOutcomePicks: PickMap;
   rainManActive: boolean;
@@ -304,9 +309,7 @@ export function PrintableSpreadsheet({
                             )}
                           </span>
                         </>
-                      ) : (
-                        <span>TBD</span>
-                      )}
+                      ) : null}
                     </th>
                   );
                 })}
@@ -314,7 +317,7 @@ export function PrintableSpreadsheet({
               <tr>
                 {pageColumns.map(({ column }) => (
                   <th className={styles.statusHeader} key={column.id}>
-                    {gameStatus(gameByMatchup.get(column.id))}
+                    {gameStatus(gameByMatchup.get(column.id), confirmedGameIds)}
                   </th>
                 ))}
               </tr>

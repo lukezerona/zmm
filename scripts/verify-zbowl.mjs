@@ -4,12 +4,21 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 
-const source = readFileSync(new URL("../src/lib/zbowl.ts", import.meta.url), "utf8");
-const { outputText } = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-});
-const rules = {};
-runInNewContext(outputText, { exports: rules }, { filename: "zbowl.ts" });
+function loadRules(file, imports = {}) {
+  const exports = {};
+  const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  runInNewContext(outputText, { exports, require: (path) => {
+    assert.ok(path in imports, `Unexpected import: ${path}`);
+    return imports[path];
+  } }, { filename: file });
+  return exports;
+}
+const easternGameDay = loadRules("src/lib/eastern-game-day.ts");
+const rules = loadRules("src/lib/zbowl.ts", { "./eastern-game-day": easternGameDay });
+const zmmGameDay = loadRules("src/app/zmm/game-day.ts", { "../../lib/eastern-game-day": easternGameDay });
 const sheet = {};
 const sheetSource = readFileSync(new URL("../src/app/bowl-games/bowl-spreadsheet-model.ts", import.meta.url), "utf8");
 runInNewContext(ts.transpileModule(sheetSource, {
@@ -23,6 +32,44 @@ const games = fixture.games.map((game) => ({ ...game, kickoff_at: game.source_ki
 const bowl = games.find((game) => game.round_number === 0);
 const final = games.find((game) => game.is_championship);
 const blank = { id: null, display_name: "Sample", picks: {}, tiebreaker_total: null };
+
+test("ZMM keeps an after-midnight tipoff in the previous slate, including during daylight saving time", () => {
+  const game = (id, starts_at, status_state = "pre", completed = false, round_number = 1) =>
+    ({ id, starts_at, status_state, completed, round_number });
+  const slate = [
+    game("next", "2026-03-20T10:00:00Z"),
+    game("overnight", "2026-03-20T04:15:00Z", "in"),
+    game("late", "2026-03-20T04:45:00Z"),
+    game("evening", "2026-03-19T23:00:00Z", "post", true),
+    game("play-in", "2026-03-18T23:00:00Z", "post", true, 0),
+    game("later", "2026-03-22T17:00:00Z"),
+  ];
+  const show = (time, preview = false) => zmmGameDay.selectMarchMadnessGameDay(slate, new Date(time), preview);
+  const keys = (items) => Array.from(items, ({ id }) => id);
+  const preview = show("2026-03-17T17:00:00Z", true);
+  assert.match(preview.label, /March 19/);
+  assert.deepEqual(keys(preview.games), ["overnight", "late", "evening"]);
+  const lastMinute = show("2026-03-20T09:59:59Z");
+  assert.equal(lastMinute.label, preview.label);
+  assert.deepEqual(keys(lastMinute.live), ["overnight"]);
+  assert.deepEqual(keys(lastMinute.upcoming), ["late"]);
+  assert.deepEqual(keys(lastMinute.final), ["evening"]);
+  const cutoff = show("2026-03-20T10:00:00Z");
+  assert.deepEqual(keys(cutoff.games), ["next"]);
+  assert.match(cutoff.label, /March 20/);
+  const idle = show("2026-03-21T16:00:00Z");
+  assert.equal(idle.games.length, 0);
+  assert.match(idle.nextGameDayLabel, /March 22/);
+  assert.equal(show("2026-03-24T16:00:00Z").nextGameDayLabel, null);
+});
+
+test("both games share the Eastern cutoff across the year boundary in standard time", () => {
+  for (const time of ["2027-01-01T05:15:00Z", "2027-01-01T10:59:59Z"]) {
+    assert.equal(easternGameDay.easternGameDayKey(Date.parse(time)), "2026-12-31");
+    assert.equal(rules.easternBowlDay(Date.parse(time)), "2026-12-31");
+  }
+  assert.equal(rules.easternBowlDay(Date.parse("2027-01-01T11:00:00Z")), "2027-01-01");
+});
 
 test("Game Day adds the actual CFP round only to bowls in the playoff", () => {
   const roseBowl = games.find(({ title }) => title === "Rose Bowl");
@@ -249,16 +296,17 @@ test("game day previews the first slate, keeps overnight games together, and ord
   assert.equal(finished.nextGameDayLabel, null);
 });
 
-test("standings hide all pick-derived values before lock and lose potential from eliminated teams", () => {
+test("standings show public totals but hide pick-derived values before lock, then account for eliminated teams", () => {
   const picks = { "cfp-1-1": "333", "cfp-2-1": "333", "cfp-3-1": "333", "cfp-final": "333" };
   const entry = { id: "a", display_name: "Example", is_mine: true, picks, tiebreaker_total: 48 };
   const before = rules.buildZBowlLeaderboard(games, { locked: false, entries: [entry] })[0];
-  assert.equal(before.rank, null);
+  assert.equal(before.rank, 1);
+  assert.equal(before.points, 0);
   assert.equal(before.champion, null);
   assert.equal(before.tiebreaker, null);
-  assert.equal(before.maxPoints, 0);
-  assert.equal(before.payoutPercentage, null);
-  assert.equal(before.prize, 0);
+  assert.equal(before.maxPoints, 34);
+  assert.equal(before.payoutPercentage, 60);
+  assert.equal(before.prize, 6);
 
   const open = rules.buildZBowlLeaderboard(games, { locked: true, entries: [entry] })[0];
   assert.equal(open.maxPoints, 15);
@@ -270,6 +318,65 @@ test("standings hide all pick-derived values before lock and lose potential from
   assert.equal(lost.maxPoints, 0);
   assert.equal(lost.championStatus, "eliminated");
   assert.equal(rules.getZBowlPickOutcomes(upset, picks).get("cfp-1-1"), "incorrect");
+});
+
+test("before lock all entries tie for first and split the provisional pot with the schedule-based maximum", () => {
+  const entries = Array.from({ length: 4 }, (_, index) => ({
+    id: String(index), display_name: `Entry ${index}`, is_mine: index === 0,
+    picks: { [final.game_key]: "333" }, tiebreaker_total: 40 + index,
+  }));
+  const schedule = games.map((game) => game === bowl ? { ...game, status: "canceled" }
+    : game === final ? { ...game, status: "final", total_score: 40 } : game);
+
+  const rows = rules.buildZBowlLeaderboard(schedule, { locked: false, entries });
+  assert.deepEqual(Array.from(rows, (row) => [row.id, row.rank, row.points, row.maxPoints, row.prize]),
+    entries.map(({ id }) => [id, 1, 0, 33, 10]));
+  assert.ok(rows.every((row) => row.champion === null && row.tiebreaker === null && row.tiebreakDistance === null));
+});
+
+test("pre-lock leaderboard shows Max Points and provisional prizes on desktop, mobile, and print", () => {
+  const source = readFileSync(new URL("../src/app/bowl-games/bowl-games-leaderboard.tsx", import.meta.url), "utf8");
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  });
+  const exports = {};
+  const jsx = (type, props) => ({ type, props });
+  let mobile = false;
+  const PrintableLeaderboard = "printable-leaderboard";
+  runInNewContext(outputText, { exports, require: (path) => {
+    if (path === "react/jsx-runtime") return { jsx, jsxs: jsx };
+    if (path === "react") return { useMemo: (fn) => fn() };
+    if (path === "@/lib/zbowl") return rules;
+    if (path.endsWith("/overflow-name")) return { OverflowName: ({ text }) => text };
+    if (path.endsWith("/printable-leaderboard")) return { PrintableLeaderboard };
+    if (path.endsWith("/use-mobile-tournament-viewport")) return { useMobileTournamentViewport: () => mobile };
+    return { default: {} };
+  } });
+  const rows = rules.buildZBowlLeaderboard(games, { locked: false, entries: [
+    { id: "first", display_name: "Family", is_mine: false, picks: { [final.game_key]: "333" }, tiebreaker_total: 48 },
+    { id: "second", display_name: "Friends", is_mine: false, picks: {}, tiebreaker_total: null },
+  ] });
+  function* nodes(node) {
+    if (Array.isArray(node)) for (const child of node) yield* nodes(child);
+    else if (node && typeof node === "object") {
+      if (typeof node.type === "function") yield* nodes(node.type(node.props));
+      else { yield node; yield* nodes(node.props.children); }
+    }
+  }
+  for (const phone of [false, true]) {
+    mobile = phone;
+    const view = Array.from(nodes(exports.BowlGamesLeaderboard({ rows, locked: false, seasonYear: 2025 })));
+    assert.ok(view.some(({ type }) => type === (phone ? "ol" : "table")));
+    assert.ok(view.some(({ props }) => props["aria-label"] === "Place 1"));
+    assert.ok(view.some(({ type, props }) => type === (phone ? "dd" : "td") && props.children === 34));
+    assert.ok(view.some(({ type, props }) => type === (phone ? "dd" : "td") && props.children === "$9.00"));
+    assert.equal(view.filter(({ props }) => props.children === "Hidden").length, 4);
+    const print = view.find(({ type }) => type === PrintableLeaderboard).props;
+    assert.equal(print.hidePrivatePicks, true);
+    assert.equal(print.rows[0].possiblePointsRemaining, 34);
+    assert.equal(print.rows[0].rank, 1);
+    assert.equal(print.rows[0].prize, 9);
+  }
 });
 
 test("standings flag only entries explicitly reported as unpaid, even before picks lock", () => {
@@ -316,7 +423,7 @@ test("payouts award 60/30/10 and pool tied places without paying below third", (
   assert.deepEqual(payouts([46, 46, 50, 50, 50]), [[1, 20, 10], [1, 20, 10], [1, 20, 10], [1, 20, 10], [1, 20, 10]]);
 });
 
-test("blank and current print modes render both sheets without sharing picks between modes", () => {
+test("Z-Bowl phone and desktop printing mark only incorrect completed picks and keep blank sheets clean", () => {
   const source = readFileSync(new URL("../src/app/bowl-games/printable-bowl-bracket.tsx", import.meta.url), "utf8");
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
@@ -324,18 +431,27 @@ test("blank and current print modes render both sheets without sharing picks bet
   const print = {};
   const jsx = (type, props) => ({ type, props });
   runInNewContext(outputText, { exports: print, require: (path) => {
-    if (path === "react/jsx-runtime") return { jsx, jsxs: jsx };
+    if (path === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
     if (path === "@/lib/zbowl") return rules;
+    if (path === "../bracket/print-device") return loadRules("src/app/bracket/print-device.ts");
     return { default: {} };
   } });
+  function* nodes(node) {
+    if (Array.isArray(node)) for (const child of node) yield* nodes(child);
+    else if (node && typeof node === "object") {
+      if (typeof node.type === "function") yield* nodes(node.type(node.props));
+      else { yield node; yield* nodes(node.props.children); }
+    }
+  }
   const content = (node) => Array.isArray(node) ? node.map(content).join(" ") : typeof node === "object" && node
-    ? content(node.props?.children) : typeof node === "string" || typeof node === "number" ? String(node) : "";
-  const render = (mode) => content(print.PrintableBowlBracket({
+    ? typeof node.type === "function" ? content(node.type(node.props)) : content(node.props?.children)
+    : typeof node === "string" || typeof node === "number" ? String(node) : "";
+  const render = (mode, printDevice, overrides = {}) => print.PrintableBowlBracket({
     games, picks: { [bowl.game_key]: bowl.top_team.id, "cfp-1-1": "201" },
-    mode, seasonLabel: "Practice season", entryName: "Example family bracket", tiebreak: "55",
-  }));
-  const blankPrint = render("blank");
-  const currentPrint = render("current");
+    mode, printDevice, seasonLabel: "Practice season", entryName: "Example family bracket", tiebreak: "55", ...overrides,
+  });
+  const blankPrint = content(render("blank"));
+  const currentPrint = content(render("current"));
   for (const output of [blankPrint, currentPrint]) {
     assert.match(output, /College Football Playoff/);
     assert.match(output, /Non-playoff bowl picks/);
@@ -346,6 +462,31 @@ test("blank and current print modes render both sheets without sharing picks bet
   assert.match(currentPrint, /Example family bracket/);
   assert.match(currentPrint, /✓/);
   assert.match(currentPrint, /55/);
+
+  const finishedGames = games.map((game) => game.game_key === "cfp-1-1" || game === bowl
+    ? { ...game, status: "final", winner_team_id: game === bowl ? bowl.bottom_team.id : "333" }
+    : { ...game, status: "live" });
+  const cfp = games.find(({ game_key }) => game_key === "cfp-1-1");
+  const pickedCfpTeam = [cfp.top_team, cfp.bottom_team].find(({ id }) => id === "201");
+  for (const device of ["phone", "desktop"]) {
+    const renderPicks = (mode, picks) => render(mode, device, { games: finishedGames, picks });
+    const chosen = renderPicks("current", { [bowl.game_key]: bowl.top_team.id, "cfp-1-1": "201" });
+    assert.equal(chosen.props["data-print-device"], device);
+    const elements = Array.from(nodes(chosen));
+    const crossedOut = elements.filter(({ type }) => type === "s").map(content);
+    assert.equal(crossedOut.length, 2);
+    assert.ok(crossedOut[0].includes(pickedCfpTeam.name));
+    assert.ok(crossedOut[1].includes(bowl.top_team.name));
+    assert.deepEqual(elements.filter(({ type }) => type === "th").map(content), device === "phone"
+      ? ["Bowl", "Matchup", "Pick"] : ["Bowl", "First team", "Second team", "Pick"]);
+    assert.ok(!Array.from(nodes(renderPicks("blank", { [bowl.game_key]: bowl.top_team.id }))).some(({ type }) => type === "s"));
+    assert.ok(!Array.from(nodes(renderPicks("current", { [bowl.game_key]: bowl.bottom_team.id, "cfp-1-1": "333" }))).some(({ type }) => type === "s"));
+    assert.ok(!Array.from(nodes(render("current", device))).some(({ type }) => type === "s"));
+  }
+  const decidedFinal = { ...final, top_from: null, bottom_from: null, status: "final",
+    top_team: { id: "winner", name: "Champion" }, bottom_team: { id: "loser", name: "Runner-up" }, winner_team_id: "winner" };
+  const losingChampion = render("current", "phone", { games: [decidedFinal], picks: { [final.game_key]: "loser" } });
+  assert.deepEqual(Array.from(nodes(losingChampion)).filter(({ type }) => type === "s").map(content), ["Runner-up", "Runner-up"]);
 });
 
 test("spreadsheet printing repeats the master and participant rows and includes all games", () => {

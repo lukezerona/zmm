@@ -15,6 +15,7 @@ type Slot = Team & { score: number | null; winner: boolean };
 export type Event = {
   id: string; title: string; date: string; broadcast: string | null; venue: string | null;
   isBowl: boolean; isPlayoff: boolean; status: Status; period: number | null; clock: string | null; teams: Slot[];
+  seasonYear?: number;
 };
 export type Game = {
   season_key: string; game_key: string; espn_event_id: string | null; title: string;
@@ -80,7 +81,8 @@ export function parseScoreboard(payload: unknown): Event[] {
     const city = [string(address.city), string(address.state) || (address.city === "Nassau" ? "Bahamas" : "")].filter(Boolean).join(", ");
     const broadcast = [...new Set(array(game.broadcasts).flatMap((item) => array(object(item).names).map(string)).filter(Boolean))].join(" / ");
     const period = points(object(game.status).period), clock = string(object(game.status).displayClock);
-    return [{ id, title, date, isBowl: !isPlayoff && /\bbowl\b/i.test(title), isPlayoff, status, teams,
+    return [{ id, title, date, seasonYear: points(object(event.season).year) ?? undefined,
+      isBowl: !isPlayoff && /\bbowl\b|\bfrisco football classic\b/i.test(title), isPlayoff, status, teams,
       broadcast: broadcast || string(game.broadcast) || null,
       venue: [string(venue.fullName), city].filter(Boolean).join(" · ") || null,
       period: status === "live" && period && period < 100 ? period : null,

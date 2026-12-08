@@ -11,7 +11,7 @@ import {
 } from "../bracket/bracket-types";
 import { OverflowName } from "./overflow-name";
 import { TournamentGame } from "./tournament-types";
-import { buildMasterGameIndex } from "./tournament-utils";
+import { buildMasterGameIndex, showTournamentGameDetails } from "./tournament-utils";
 import styles from "./march-madness.module.css";
 
 const REGION_NAMES: Record<Region, string> = {
@@ -39,6 +39,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
 export type MasterView = {
   type: "master";
   games: TournamentGame[];
+  confirmedGameIds: ReadonlySet<string>;
   fieldOnly?: boolean;
 };
 
@@ -62,7 +63,8 @@ function gameStatus(game: TournamentGame) {
   if (game.status_state === "in") {
     return game.status_detail || game.clock || "Live";
   }
-  return DATE_FORMATTER.format(new Date(game.starts_at));
+  const startsAt = Date.parse(game.starts_at);
+  return Number.isFinite(startsAt) ? DATE_FORMATTER.format(startsAt) : null;
 }
 
 export function masterMatchups(region: Region, model: TournamentModel) {
@@ -115,23 +117,29 @@ export function MasterGameCard({
   matchupId,
   roundNumber,
   game,
+  confirmedGameIds,
   teamOrder,
   projectedOptions,
   predictedWinnerEntryId,
   hideTbdTeamNames = false,
+  unscheduledText,
   mobileRole,
 }: {
   matchupId: string;
   roundNumber: number;
   game?: TournamentGame;
+  confirmedGameIds?: ReadonlySet<string>;
   teamOrder: Map<string, number>;
   projectedOptions?: [BracketEntry | null, BracketEntry | null];
   predictedWinnerEntryId?: string;
   hideTbdTeamNames?: boolean;
+  unscheduledText?: string;
   mobileRole?: "current" | "preview";
 }) {
   const live = Boolean(game && game.status_state === "in" && !game.completed);
   const upcoming = Boolean(game && !game.completed && !live);
+  const showDetails = game && showTournamentGameDetails(game, confirmedGameIds);
+  const status = (showDetails ? gameStatus(game) : null) ?? unscheduledText;
   const entryForTeam = (teamId: string) =>
     projectedOptions?.find((entry) => entry?.teamIds.includes(teamId)) ?? null;
   const gameTeams = game
@@ -218,15 +226,13 @@ export function MasterGameCard({
       data-mobile-role={mobileRole}
     >
       <div className={styles.gameMeta}>
-        {game && (
-          <>
-            <span className={live ? styles.liveBadge : ""}>
-              {live && <Radio size={10} aria-hidden="true" />}
-              {gameStatus(game)}
-            </span>
-            {(live || upcoming) && game.broadcast && <b>{game.broadcast}</b>}
-          </>
+        {status && (
+          <span className={live ? styles.liveBadge : ""}>
+            {live && <Radio size={10} aria-hidden="true" />}
+            {status}
+          </span>
         )}
+        {showDetails && (live || upcoming) && game.broadcast && <b>{game.broadcast}</b>}
       </div>
       {displayedTeams.map((team) => {
         const hideTeamDetails =
@@ -408,8 +414,10 @@ function RegionBracket({
                     matchupId={matchup.id}
                     roundNumber={matchup.roundNumber}
                     game={gameIndex.get(matchup.id)}
+                    confirmedGameIds={view.confirmedGameIds}
                     teamOrder={teamOrder}
                     hideTbdTeamNames
+                    unscheduledText="TBD"
                     projectedOptions={
                       view.fieldOnly && matchup.roundNumber === 1
                         ? matchup.options
@@ -493,8 +501,10 @@ export function TournamentBracketCanvas({
         matchupId={matchup.id}
         roundNumber={matchup.roundNumber}
         game={gameIndex.get(matchup.id)}
+        confirmedGameIds={view.confirmedGameIds}
         teamOrder={teamOrder}
         hideTbdTeamNames
+        unscheduledText="TBD"
       />
     ) : (
       <PlayerPickCard

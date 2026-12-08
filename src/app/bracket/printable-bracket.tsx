@@ -9,6 +9,7 @@ import {
   Region,
   TournamentModel,
 } from "./bracket-types";
+import { getBracketPrintDevice } from "./print-device";
 import styles from "./printable-bracket.module.css";
 
 const REGION_LABELS: Record<Region, string> = {
@@ -54,14 +55,6 @@ const EMPTY_INCORRECT_PICKS: ReadonlySet<string> = new Set();
 
 function subscribeToClient() {
   return () => {};
-}
-
-function isPhonePrintSource() {
-  const shortestScreenSide = Math.min(window.screen.width, window.screen.height);
-  return (
-    shortestScreenSide <= 600 &&
-    window.matchMedia("(pointer: coarse)").matches
-  );
 }
 
 function centerFor(index: number, count: number) {
@@ -359,7 +352,7 @@ export function PrintableBracket({
   if (!canUseDocument) return null;
 
   const roundDates = model.roundDates;
-  const printDevice = isPhonePrintSource() ? "phone" : "desktop";
+  const printDevice = getBracketPrintDevice();
   const printedAt = new Intl.DateTimeFormat(undefined, {
     dateStyle: "short",
     timeStyle: "short",

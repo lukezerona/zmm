@@ -5,7 +5,18 @@
   margin: 9mm;
 }
 
+@page zbowl-phone-sheet {
+  size: letter landscape;
+  margin: 7mm;
+}
+
 @media print {
+  :global(body):has(.printRoot) {
+    display: block;
+    min-height: 0;
+    background: white;
+  }
+
   .printRoot {
     display: block;
     color: #111;
@@ -13,6 +24,7 @@
     font: 10pt/1.2 Arial, sans-serif;
   }
   .sheet { page: zbowl-sheet; }
+  .playoffSheet { break-inside: avoid-page; }
   .sheet + .sheet { break-before: page; }
   .heading {
     display: flex;
@@ -23,12 +35,12 @@
     padding-bottom: 2mm;
     border-bottom: 1px solid #333;
   }
-  .heading p { font-size: 9pt; }
-  .heading h1 { font-size: 17pt; }
+  .heading p { margin: 0 0 0.8mm; font-size: 9pt; }
+  .heading h1 { margin: 0; font-size: 17pt; }
   .name span, .footer b { display: inline-block; min-width: 30mm; border-bottom: 1px solid #555; }
   .rounds { display: grid; gap: 3mm; }
   .rounds > section { min-width: 0; }
-  .rounds h2 { text-align: center; font-size: 10pt; }
+  .rounds h2 { margin: 0 0 2mm; text-align: center; font-size: 10pt; }
   .slots { position: relative; height: 127mm; }
   .game {
     position: absolute;
@@ -40,9 +52,28 @@
   .team { display: flex; align-items: center; gap: 1mm; padding: 0.6mm 1mm; min-height: 4.8mm; font-size: 8pt; }
   .team + .team { border-top: 1px solid #777; }
   .team i { flex: 0 0 3mm; font-style: normal; }
+  .team span, .name, .footer b, .bowlTable td { min-width: 0; overflow-wrap: anywhere; }
+  .incorrectPick { color: #51565b; text-decoration: line-through; text-decoration-color: #111; text-decoration-thickness: 1px; }
   .footer { display: flex; justify-content: center; gap: 7mm; margin-top: 3mm; }
   .bowlTable { width: 100%; border-collapse: collapse; }
+  .bowlTable thead { display: table-header-group; }
   .bowlTable th, .bowlTable td { padding: 1.8mm 2mm; border: 1px solid #777; text-align: left; }
   .bowlTable tr { break-inside: avoid; }
   .bowlTable td:last-child { width: 24%; }
+
+  .printRoot[data-print-device="phone"] .sheet { page: zbowl-phone-sheet; }
+  .printRoot[data-print-device="phone"] .heading { gap: 4mm; margin-bottom: 2mm; }
+  .printRoot[data-print-device="phone"] .heading h1 { font-size: 15pt; }
+  .printRoot[data-print-device="phone"] .name { max-width: 38%; }
+  .printRoot[data-print-device="phone"] .rounds { gap: 1.5mm; }
+  .printRoot[data-print-device="phone"] .slots { height: 132mm; }
+  .printRoot[data-print-device="phone"] .team { padding-inline: 0.8mm; }
+  .printRoot[data-print-device="phone"] .team i { flex-basis: 2.3mm; }
+  .printRoot[data-print-device="phone"] .footer { flex-wrap: wrap; gap: 2mm 5mm; font-size: 9pt; }
+  .printRoot[data-print-device="phone"] .footer b { min-width: 20mm; }
+  .printRoot[data-print-device="phone"] .bowlTable { table-layout: fixed; font-size: 9pt; }
+  .printRoot[data-print-device="phone"] .bowlTable :is(th, td) { padding-block: 0.7mm; }
+  .printRoot[data-print-device="phone"] .bowlTable :is(th, td):first-child { width: 34%; }
+  .printRoot[data-print-device="phone"] .bowlTable :is(th, td):last-child { width: 28%; }
+  .bowlMatchup span { display: block; }
 }

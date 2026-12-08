@@ -316,6 +316,34 @@
   background: rgba(121, 25, 42, 0.24);
 }
 
+.accountSignOutEverywhere {
+  width: 100%;
+  min-height: 38px;
+  margin-top: 4px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: #a7bfcb;
+  background: transparent;
+  cursor: pointer;
+}
+
+.accountSignOutEverywhere:hover {
+  color: #ffdce2;
+  background: rgba(121, 25, 42, 0.24);
+}
+
+.accountSignOut:disabled,
+.accountSignOutEverywhere:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.accountSignOutError {
+  margin: 6px 0 0;
+  color: #ffdce2;
+  font-size: 0.875rem;
+}
+
 .hero,
 .lobbyHero,
 .summaryGrid,
@@ -2695,6 +2723,10 @@
     margin-top: 14px;
     color: #648393;
     text-align: center;
+  }
+
+  .mobileNoGames p {
+    margin: 4px 0 0;
   }
 
   .mobileLeaderboardPreview {

@@ -15,11 +15,10 @@ const UPDATE_TIME_FORMATTER = new Intl.DateTimeFormat("en-US", { hour: "numeric"
 
 function Rank({ rank }: { rank: Row["rank"] }) {
   return (
-    <span className={`${zmm.rank} ${rank !== null && rank <= 3 ? zmm.paidRank : ""}`}
-      aria-label={rank === null ? "Unranked" : `Place ${rank}`}>
+    <span className={`${zmm.rank} ${rank <= 3 ? zmm.paidRank : ""}`} aria-label={`Place ${rank}`}>
       {rank === 1 ? <Crown size={15} aria-hidden="true" />
-        : rank !== null && rank <= 3 ? <Medal size={15} aria-hidden="true" /> : null}
-      {rank ?? "—"}
+        : rank <= 3 ? <Medal size={15} aria-hidden="true" /> : null}
+      {rank}
     </span>
   );
 }
@@ -95,7 +94,7 @@ export function BowlGamesLeaderboard({
     displayName: row.displayName,
     rank: row.rank,
     points: row.points,
-    possiblePointsRemaining: locked ? row.maxPoints - row.points : null,
+    possiblePointsRemaining: row.maxPoints - row.points,
     champion: row.champion ? `${row.champion.seed ? `#${row.champion.seed} ` : ""}${row.champion.name}` : "—",
     championWon: row.championStatus === "won",
     championEliminated: row.championStatus === "eliminated",
@@ -104,7 +103,7 @@ export function BowlGamesLeaderboard({
     completedGames: row.completedGames,
     correctPercentage: row.completedGames ? 100 * row.correctPicks / row.completedGames : null,
     prize: row.prize,
-  })), [locked, rows]);
+  })), [rows]);
   const printButton = (
     <button type="button" className={zmm.leaderboardInlinePrintButton} onClick={printLeaderboardSheet}
       aria-label="Print leaderboard" title="Print leaderboard">
@@ -151,7 +150,7 @@ export function BowlGamesLeaderboard({
             </div>
           )}
         </div>
-        {!locked && <p className={styles.standingsEmpty}>Picks hidden until entries lock.</p>}
+        {!locked && <p className={styles.standingsEmpty}>Picks hidden until entries lock. Payouts are provisional.</p>}
         {rows.length === 0 ? <p className={styles.standingsEmpty}>No saved brackets yet.</p> : mobile ? (
           <ol className={`${zmm.mobileLeaderboardList} ${styles.standingsMobile}`} tabIndex={0} aria-label="Family standings">
             {rows.map((row) => {
@@ -169,7 +168,7 @@ export function BowlGamesLeaderboard({
                     <div className={zmm.championCell}><ChampionPick row={row} locked={locked} /></div>
                   </div>
                   <dl className={zmm.leaderboardMetrics}>
-                    <div><dt className={zmm.mobileMaxPointsLabel}><span>Max</span><span>points</span></dt><dd>{locked ? row.maxPoints : "—"}</dd></div>
+                    <div><dt className={zmm.mobileMaxPointsLabel}><span>Max</span><span>points</span></dt><dd>{row.maxPoints}</dd></div>
                     <div><dt>Tiebreak</dt><dd>{locked ? row.tiebreaker ?? "—" : <HiddenPick />}</dd></div>
                     <div><dt>Correct</dt><dd>{correctPercentage(row)}</dd></div>
                     <div><dt>Money</dt><dd className={zmm.prize}>{formatPrize(row)}</dd></div>
@@ -197,7 +196,7 @@ export function BowlGamesLeaderboard({
                       <td><Rank rank={row.rank} /></td>
                       <td className={zmm.playerTableIdentity}><EntryIdentity {...{ row, active, locked, onSelect, showPaymentStatus }} /></td>
                       <td className={zmm.tablePoints}>{row.points}</td>
-                      <td>{locked ? row.maxPoints : "—"}</td>
+                      <td>{row.maxPoints}</td>
                       <td><div className={zmm.tableChampionCell}><ChampionPick row={row} locked={locked} /></div></td>
                       <td>{locked ? row.tiebreaker ?? "—" : <HiddenPick />}</td>
                       <td>

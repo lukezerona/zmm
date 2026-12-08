@@ -208,6 +208,37 @@ function allPlayerMatchups(model: TournamentModel, picks: PickMap) {
   ];
 }
 
+export function getConfirmedTournamentGameIds(
+  model: TournamentModel,
+  games: TournamentGame[],
+  outcome = buildActualResults(model, games),
+) {
+  const winners = new Map(outcome.results.map(({ winnerEntryId, winnerTeamId }) =>
+    [winnerEntryId, winnerTeamId],
+  ));
+  const matchupKey = (round: number, a: string, b: string) =>
+    JSON.stringify(a < b ? [round, a, b] : [round, b, a]);
+  const confirmedMatchups = new Set<string>();
+  for (const { roundNumber, options: [top, bottom] } of allPlayerMatchups(model, outcome.actualPicks)) {
+    if (roundNumber <= 1 || !top || !bottom) continue;
+    // A combined play-in entry represents a bracket slot, not both actual teams.
+    const topWinner = winners.get(top.id);
+    const bottomWinner = winners.get(bottom.id);
+    if (topWinner && bottomWinner) confirmedMatchups.add(matchupKey(roundNumber, topWinner, bottomWinner));
+  }
+  const knownTeamName = (name: string) => Boolean(name.trim() && name.trim().toUpperCase() !== "TBD");
+  return new Set(games.flatMap((game) =>
+    game.round_number !== null && knownTeamName(game.home_team_name) && knownTeamName(game.away_team_name) &&
+    confirmedMatchups.has(matchupKey(game.round_number, game.home_team_id, game.away_team_id))
+      ? [game.espn_event_id] : [],
+  ));
+}
+
+export function showTournamentGameDetails(game: TournamentGame, confirmedGameIds?: ReadonlySet<string>) {
+  return game.completed || game.status_state === "in" || game.status_state === "post" ||
+    game.round_number === 1 || confirmedGameIds?.has(game.espn_event_id) === true;
+}
+
 function eliminatedTeams(games: TournamentGame[]) {
   const eliminated = new Set<string>();
   for (const game of games) {
@@ -345,7 +376,9 @@ export function buildPreTournamentLeaderboard(
     (entry): LeaderboardEntry => ({
       bracketId: entry.bracket_id,
       ownerUserId: entry.owner_user_id,
-      username: entry.owner_user_id ? profileByUser.get(entry.owner_user_id)?.username ?? "" : "",
+      username: entry.owner_user_id
+        ? profileByUser.get(entry.owner_user_id)?.username ?? ""
+        : "",
       displayName: entry.display_name,
       rank: 0,
       points: 0,

@@ -14,6 +14,7 @@ import { getTournamentStartingPath } from "@/lib/tournament-preference";
 import { buildZBowlLeaderboard, deriveZBowlBoard, deriveZBowlResults, getConfirmedZBowlPlayoffMatchups, getZBowlPickOutcomes, isZBowlLocked, type ZBowlGame, type ZBowlSeason, type ZBowlStandings } from "@/lib/zbowl";
 import { archivedBowlSeasons, bowlSeasonGames, bowlStandings, currentBowlSeason } from "./bowl-games-data";
 import { BowlGamesHeader } from "./bowl-games-header";
+import type { AccountSignOutScope } from "../zmm/account-menu";
 import { BowlGamesGameDay } from "./bowl-games-game-day";
 import { BowlGamesLeaderboard } from "./bowl-games-leaderboard";
 import { BowlGamesSpreadsheet } from "./bowl-games-spreadsheet";
@@ -39,7 +40,8 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
   useStartingScreen?: boolean;
 }) {
   const router = useRouter();
-  const isArchive = view === "history" || (view === "spreadsheet" && requestedSeasonYear !== null);
+  const requiresExactSeason = view === "spreadsheet" && requestedSeasonYear !== null;
+  const isArchive = view === "history" || requiresExactSeason;
   const [username, setUsername] = useState("");
   const [isCommissioner, setIsCommissioner] = useState(false);
   const [seasons, setSeasons] = useState<ZBowlSeason[]>([]);
@@ -95,7 +97,8 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
 
     function selectSeason(available: ZBowlSeason[]) {
       setSeasons(available);
-      const key = (available.find((item) => item.season_year === requestedSeasonYear) ?? available[0])?.season_key ?? "";
+      const requested = available.find((item) => item.season_year === requestedSeasonYear);
+      const key = (requested ?? (requiresExactSeason ? undefined : available[0]))?.season_key ?? "";
       if (key !== selectedSeasonRef.current) {
         selectedSeasonRef.current = key;
         setSelected(master);
@@ -167,7 +170,7 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
       window.removeEventListener("online", refreshMetadata);
       if (client && metadataChannel) void client.removeChannel(metadataChannel);
     };
-  }, [isArchive, requestedSeasonYear, router]);
+  }, [isArchive, requestedSeasonYear, requiresExactSeason, router]);
 
   useEffect(() => {
     const client = supabase;
@@ -283,10 +286,10 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
   }, [active?.games, masterBoard, selectedEntry]);
   const bowls = board.filter(({ game }) => game.round_number === 0);
 
-  async function signOut() {
-    const result = await supabase?.auth.signOut({ scope: "local" });
-    if (!result?.error) router.replace(BOWL_SIGN_IN_PATH);
-    else setError("Couldn’t sign out. Please try again.");
+  async function signOut(scope: AccountSignOutScope) {
+    const result = await supabase?.auth.signOut({ scope });
+    if (result?.error) throw result.error;
+    router.replace(BOWL_SIGN_IN_PATH);
   }
 
   function printBracket(mode: PrintBracketMode) {
@@ -313,6 +316,8 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
   if (loading || redirectToPicks || (useStartingScreen && !error)) return <GameLoadingScreen game="bowl-games" />;
 
   if (view === "spreadsheet") {
+    const archiveUnavailable = requiresExactSeason && !season;
+    const spreadsheetError = error || (archiveUnavailable ? "That season is not available in the tournament archive yet." : "");
     return (
       <main className={spreadsheet.page}>
         {header}
@@ -320,8 +325,8 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
         {error || !season || (active && !standings.locked) ? (
           <section className={spreadsheet.sheetPanel}>
             <div className={spreadsheet.sheetToolbar}>
-              <p role={error ? "alert" : undefined}>{error || (!season ? "No Bowl Games season is available yet." : "The spreadsheet opens after entries lock.")}</p>
-              <Link className={spreadsheet.archiveButton} href={isArchive ? getBowlHistoryPath(archiveYear) : BOWL_GAMES_PATH}>Back to brackets</Link>
+              <p role={spreadsheetError ? "alert" : undefined}>{spreadsheetError || (!season ? "No Bowl Games season is available yet." : "The spreadsheet opens after entries lock.")}</p>
+              <Link className={spreadsheet.archiveButton} href={isArchive ? getBowlHistoryPath(archiveUnavailable ? null : archiveYear) : BOWL_GAMES_PATH}>Back to brackets</Link>
             </div>
           </section>
         ) : !active ? <GameLoadingScreen game="bowl-games" /> : (
@@ -400,7 +405,7 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
               } />
             </>
           )}
-          <div className={styles.centralLayout} data-standings-hidden={standingsHidden || undefined}>
+          <div className={`${zmm.tournamentWorkspace} ${styles.centralLayout}${standingsHidden ? ` ${zmm.tournamentWorkspaceCollapsed}` : ""}`}>
             <div className={styles.overviewPanels}>
             {standingsHidden && (
               <div className={`${zmm.showLeaderboardBar} ${styles.showStandings}`}>

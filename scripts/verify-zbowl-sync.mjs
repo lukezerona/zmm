@@ -9,6 +9,10 @@ const { outputText } = ts.transpileModule(source, { compilerOptions: { module: t
 const rules = {};
 runInNewContext(outputText, { exports: rules }, { filename: "scoreboard.ts" });
 const { parseScoreboard, buildSchedule, scoreboardChanges, easternDay, dayRange, automaticScoreboardDays } = rules;
+const discovery = {};
+runInNewContext(ts.transpileModule(readFileSync(new URL("../supabase/functions/sync-zbowl-games/discovery.ts", import.meta.url), "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: discovery, URL, require: () => rules }, { filename: "discovery.ts" });
 const date = "2026-01-01T01:00Z";
 const team = (id, name = `Team ${id}`) => ({ id, name });
 const feedTeam = (id, score, winner = false) => ({ team: { id, shortDisplayName: `Team ${id}` }, score, winner });
@@ -30,6 +34,49 @@ test("single-date requests use Eastern game days, including games after midnight
   assert.deepEqual(Array.from(dayRange("20251231", "20260102")), ["20251231", "20260101", "20260102"]);
   assert.throws(() => dayRange("20250230", "20250301"), /Invalid calendar/);
   assert.throws(() => dayRange("20251201", "20260120"), /1 to 45/);
+});
+
+test("discovery finds the annual official link and ignores offseason or a non-CFP link", () => {
+  assert.equal(discovery.discoverySeason(new Date("2026-11-24T04:59Z")), null);
+  assert.equal(discovery.discoverySeason(new Date("2026-11-24T05:00Z")), 2026);
+  assert.equal(discovery.discoverySeason(new Date("2027-07-11T10:00Z")), null);
+  assert.equal(discovery.discoveryScoreboardDays(2026).at(-1), "20270207");
+  assert.deepEqual(Array.from(discovery.findOfficialBracketUrls('<a href="/sports/2027/9/1/actual-bracket">2027–28 CFP Bracket</a>', 2027)),
+    ["https://collegefootballplayoff.com/sports/2027/9/1/actual-bracket"]);
+  assert.equal(discovery.findOfficialBracketUrls('<a href="https://other.example/sports/bracket">2027–28 CFP Bracket</a>', 2027).length, 0);
+  assert.deepEqual(Array.from(discovery.findOfficialBracketUrls('<a href="/documents/2026/12/bracket.pdf">2026-27 CFP Bracket</a><a href="/sports/format">About the 12-Team CFP Format (2026-27)</a>', 2026)),
+    ["https://collegefootballplayoff.com/sports/format"]);
+  assert.equal(discovery.parseOfficialBracket('<section id="bracket">Not released</section>'), null);
+});
+
+test("discovery connects feeders from the published bracket, not ESPN dates or entry order", () => {
+  const round = (name, slots) => `<div class="bracket-round-label">CFP ${name}</div>${slots.map(([bowl, a, b]) =>
+    `<div class="matchup">${bowl ? `<div class="matchup-meta"><a>${bowl}</a> &middot; date</div>` : ""}` +
+    `<div class="seedrow">${a}</div><div class="seedrow">${b}</div></div>`).join("")}`;
+  const seed = (n, name) => `<span class="n">${n}</span>${name}`;
+  const html = '<section id="bracket">' +
+    round("First Round", [[null, seed(5, "Texas"), seed(12, "Boise State")], [null, seed(8, "BYU"), seed(9, "Indiana")]]) +
+    round("Semifinals", [["Rose Bowl", seed(4, "Wake Forest"), "Texas / Boise State Winner"], ["Peach Bowl", "BYU / Indiana Winner", seed(1, "Georgia")]]) +
+    round("National Championship", [[null, "CFP Semifinal Winner", "CFP Semifinal Winner"]]) + '</section>';
+  const espn = new Map(parseScoreboard({ events: [
+    event("21", "CFP Semifinal at the Peach Bowl", [{ team: { id: "61", shortDisplayName: "Georgia" } }]),
+    event("11", "CFP First Round", [{ team: { id: "2", shortDisplayName: "Boise St" } }, { team: { id: "1", shortDisplayName: "Texas" } }]),
+    event("31", "CFP National Championship", []),
+    event("22", "CFP Semifinal at the Rose Bowl", [{ team: { id: "4", shortDisplayName: "Wake Forest" } }]),
+    event("12", "CFP First Round", [{ team: { id: "8", shortDisplayName: "BYU" } }, { team: { id: "9", shortDisplayName: "Indiana" } }]),
+    event("40", "Frisco Football Classic", [feedTeam("44", 0), feedTeam("45", 0)]),
+  ] }).map((game) => [game.id, game]));
+  const bracket = discovery.parseOfficialBracket(html);
+  assert.equal(bracket.length, 5);
+  const result = discovery.buildOfficialCfpMap("2026-espn", bracket, espn);
+  assert.deepEqual(Array.from(result, (game) => [game.espn_event_id, game.top_from, game.bottom_from]), [
+    ["11", null, null], ["12", null, null], ["22", null, "cfp-11"], ["21", "cfp-12", null], ["31", "cfp-22", "cfp-21"],
+  ]);
+  assert.equal(result[0].bottom_team.seed, 12);
+  assert.equal(buildSchedule("2026-espn", result, espn).filter((game) => game.round_number === 0).length, 1);
+  assert.throws(() => discovery.buildOfficialCfpMap("2026-espn", discovery.parseOfficialBracket(html.replace("BYU / Indiana Winner", "Unknown Feeder Winner")), espn), /could not be verified/);
+  espn.delete("21");
+  assert.throws(() => discovery.buildOfficialCfpMap("2026-espn", bracket, espn), /different numbers/);
 });
 
 test("the live job pulls today's unfinished slate and carries over overnight games", () => {

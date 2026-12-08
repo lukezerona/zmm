@@ -151,8 +151,10 @@ export function MobileTournamentBracket({
         matchupId={matchup.id}
         roundNumber={matchup.roundNumber}
         game={gameIndex.get(matchup.id)}
+        confirmedGameIds={view.confirmedGameIds}
         teamOrder={teamOrder}
         hideTbdTeamNames
+        unscheduledText="TBD"
         mobileRole={role}
         projectedOptions={
           view.fieldOnly && matchup.roundNumber === 1

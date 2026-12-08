@@ -25,7 +25,7 @@ import {
   TournamentRegionPairingRow,
 } from "../../bracket/bracket-types";
 import { buildTournamentModel, sanitizePicks } from "../../bracket/bracket-utils";
-import { AccountMenu } from "../account-menu";
+import { AccountMenu, type AccountSignOutScope } from "../account-menu";
 import { Leaderboard } from "../leaderboard";
 import { TournamentBracketViewer } from "../tournament-bracket-viewer";
 import { TournamentHistorySummary } from "../tournament-history-summary";
@@ -152,7 +152,6 @@ export default function HistoryPage() {
         }),
       );
       const loadedProfiles = profilesResult.data as PoolProfile[];
-
       if (!mountedRef.current) return false;
       setSelectedYear(seasonYear);
       setSelectedBracketId(null);
@@ -287,8 +286,9 @@ export default function HistoryPage() {
       ? `${championship.home_score}–${championship.away_score}`
       : "—";
 
-  async function signOut() {
-    await supabase?.auth.signOut();
+  async function signOut(scope: AccountSignOutScope) {
+    const result = await supabase?.auth.signOut({ scope });
+    if (result?.error) throw result.error;
     router.replace("/");
     router.refresh();
   }

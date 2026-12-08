@@ -1,3 +1,5 @@
+import { easternGameDayKey, formatEasternGameDay } from "./eastern-game-day";
+
 export type ZBowlTeam = { id: string; name: string; seed?: number; record?: string };
 export type ZBowlPicks = Record<string, string>;
 
@@ -83,19 +85,7 @@ export function orderZBowlGames(games: readonly ZBowlGame[]) {
   );
 }
 
-const easternDateParts = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23",
-});
-const gameDayLabel = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric",
-});
-
-export function easternBowlDay(time: number) {
-  const parts = Object.fromEntries(easternDateParts.formatToParts(time).map(({ type, value }) => [type, value]));
-  // Keep late-night games attached to the previous slate until 6 a.m. Eastern.
-  return new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) - (Number(parts.hour) < 6 ? 1 : 0)))
-    .toISOString().slice(0, 10);
-}
+export const easternBowlDay = easternGameDayKey;
 
 export function selectZBowlGameDay(games: readonly ZBowlGame[], now: number) {
   const schedule = games.flatMap((game) => {
@@ -109,8 +99,7 @@ export function selectZBowlGameDay(games: readonly ZBowlGame[], now: number) {
   const statusOrder = { live: 0, scheduled: 1, final: 2, canceled: 3 };
   dayGames.sort((a, b) => statusOrder[a.status] - statusOrder[b.status]);
   const nextDay = schedule.find(({ day }) => day > selectedDay)?.day;
-  function label(day: string) { return gameDayLabel.format(new Date(`${day}T12:00:00Z`)); }
-  return { label: label(selectedDay), games: dayGames, nextGameDayLabel: nextDay ? label(nextDay) : null };
+  return { label: formatEasternGameDay(selectedDay), games: dayGames, nextGameDayLabel: nextDay ? formatEasternGameDay(nextDay) : null };
 }
 
 /** Assign rows from the feeder tree so rounds can progress left to right. */
@@ -216,7 +205,8 @@ export function buildZBowlLeaderboard(games: readonly ZBowlGame[], standings: ZB
   const ordered = orderZBowlGames(games);
   const completed = ordered.filter((game) => game.status === "final" && game.winner_team_id);
   const final = ordered.find((game) => game.is_championship);
-  const finalTotal = final?.status === "final" ? final.total_score : null;
+  const finalTotal = standings.locked && final?.status === "final" ? final.total_score : null;
+  const preLockMaxPoints = standings.locked ? 0 : zbowlMaxPoints(games);
   const possible = possibleZBowlWinners(ordered);
   const rows = standings.entries.map((entry, index) => {
     const bracket = standings.locked ? deriveZBowlBoard(ordered, entry.picks ?? {}) : null;
@@ -239,7 +229,7 @@ export function buildZBowlLeaderboard(games: readonly ZBowlGame[], standings: ZB
       ? "won" : possible.get(final.game_key)?.has(champion.id) === false ? "eliminated" : undefined : undefined;
     return {
       id: entry.id, displayName: entry.display_name, isMine: entry.is_mine, paymentDue: entry.is_paid === false, index,
-      points, maxPoints: points + remaining, champion, championStatus, correctPicks,
+      points, maxPoints: standings.locked ? points + remaining : preLockMaxPoints, champion, championStatus, correctPicks,
       completedGames: standings.locked ? completed.length : 0,
       tiebreaker: standings.locked ? entry.tiebreaker_total : null,
       tiebreakDistance: standings.locked && finalTotal != null && entry.tiebreaker_total != null
@@ -252,8 +242,6 @@ export function buildZBowlLeaderboard(games: readonly ZBowlGame[], standings: ZB
       : (a.tiebreakDistance ?? Infinity) - (b.tiebreakDistance ?? Infinity)) ||
     a.index - b.index,
   );
-  if (!standings.locked) return rows.map((row) => ({ ...row, rank: null, payoutPercentage: null, prize: 0 }));
-
   const pot = rows.length * ZBOWL_BUY_IN;
   const ranked: (typeof rows[number] & { rank: number; payoutPercentage: number; prize: number })[] = [];
   for (let start = 0; start < rows.length;) {

@@ -3,6 +3,7 @@
 import { ChevronRight, Radio, RefreshCw, Trophy } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { TournamentModel } from "../bracket/bracket-types";
+import type { MarchMadnessGameDay } from "./game-day";
 import { OverflowName } from "./overflow-name";
 import {
   buildMasterTeamOrder,
@@ -11,78 +12,12 @@ import {
 import { LeaderboardEntry, TournamentGame } from "./tournament-types";
 import styles from "./march-madness.module.css";
 
-const DAY_KEY_FORMATTER = new Intl.DateTimeFormat("en-CA", {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  timeZone: "America/New_York",
-});
-
-const DAY_LABEL_FORMATTER = new Intl.DateTimeFormat("en-US", {
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-  timeZone: "America/New_York",
-});
-
 type LiveUpdateStatus =
   | "connecting"
   | "connected"
   | "updating"
   | "reconnecting"
   | "offline";
-
-function gameDayKey(game: TournamentGame) {
-  return DAY_KEY_FORMATTER.format(new Date(game.starts_at));
-}
-
-function gameTime(game: TournamentGame) {
-  return new Date(game.starts_at).getTime();
-}
-
-function selectGameDay(games: TournamentGame[]) {
-  const tournamentGames = games
-    .filter(
-      (game) => game.round_number !== null && game.round_number >= 1,
-    )
-    .sort((left, right) => gameTime(left) - gameTime(right));
-  const liveGames = tournamentGames.filter(
-    (game) => game.status_state === "in" && !game.completed,
-  );
-  const unfinishedGames = tournamentGames.filter(
-    (game) => !game.completed && game.status_state !== "in",
-  );
-  const completedGames = tournamentGames.filter((game) => game.completed);
-  const anchorGame =
-    liveGames[0] ??
-    unfinishedGames[0] ??
-    completedGames[completedGames.length - 1];
-
-  if (!anchorGame) {
-    return {
-      dayLabel: "Tournament schedule",
-      live: [],
-      upcoming: [],
-      final: [],
-    };
-  }
-
-  const activeDayKey = gameDayKey(anchorGame);
-  const dayGames = tournamentGames.filter(
-    (game) => gameDayKey(game) === activeDayKey,
-  );
-
-  return {
-    dayLabel: DAY_LABEL_FORMATTER.format(new Date(anchorGame.starts_at)),
-    live: dayGames.filter(
-      (game) => game.status_state === "in" && !game.completed,
-    ),
-    upcoming: dayGames.filter(
-      (game) => !game.completed && game.status_state !== "in",
-    ),
-    final: dayGames.filter((game) => game.completed),
-  };
-}
 
 function StandingPreviewRow({
   entry,
@@ -128,10 +63,12 @@ function GameSection({
   title,
   games,
   teamOrder,
+  confirmedGameIds,
 }: {
   title: string;
   games: TournamentGame[];
   teamOrder: Map<string, number>;
+  confirmedGameIds: ReadonlySet<string>;
 }) {
   if (games.length === 0) return null;
 
@@ -150,7 +87,10 @@ function GameSection({
             matchupId={game.espn_event_id}
             roundNumber={game.round_number ?? 1}
             game={game}
+            confirmedGameIds={confirmedGameIds}
             teamOrder={teamOrder}
+            hideTbdTeamNames
+            unscheduledText="TBD"
           />
         ))}
       </div>
@@ -161,7 +101,8 @@ function GameSection({
 export function MobileTournamentOverview({
   model,
   entryCutoff,
-  games,
+  gameDay,
+  confirmedGameIds,
   leaderboardRows,
   currentUserId,
   paymentStatusByBracket,
@@ -174,7 +115,8 @@ export function MobileTournamentOverview({
 }: {
   model: TournamentModel;
   entryCutoff?: ReactNode;
-  games: TournamentGame[];
+  gameDay: MarchMadnessGameDay;
+  confirmedGameIds: ReadonlySet<string>;
   leaderboardRows: LeaderboardEntry[];
   currentUserId: string;
   paymentStatusByBracket: ReadonlyMap<string, boolean>;
@@ -185,7 +127,6 @@ export function MobileTournamentOverview({
   onRefresh: () => void;
   onViewLeaderboard: () => void;
 }) {
-  const gameDay = useMemo(() => selectGameDay(games), [games]);
   const teamOrder = useMemo(() => buildMasterTeamOrder(model), [model]);
   const topRows = leaderboardRows.slice(0, 3);
   const pinnedUserRow = leaderboardRows.find(
@@ -199,8 +140,7 @@ export function MobileTournamentOverview({
       : liveUpdateStatus === "updating"
         ? styles.liveUpdating
         : styles.liveReconnecting;
-  const hasGames =
-    gameDay.live.length + gameDay.upcoming.length + gameDay.final.length > 0;
+  const hasGames = gameDay.games.length > 0;
 
   return (
     <div className={styles.mobileTournamentOverview}>
@@ -209,7 +149,7 @@ export function MobileTournamentOverview({
           <div>
             <span>GAME DAY</span>
             <div className={styles.gameDayDateLine}>
-              <h1>{gameDay.dayLabel}</h1>
+              <h1>{gameDay.label}</h1>
               {entryCutoff}
             </div>
           </div>
@@ -250,7 +190,10 @@ export function MobileTournamentOverview({
         {!hasGames && (
           <div className={styles.mobileNoGames}>
             <Radio size={22} aria-hidden="true" />
-            <strong>No games are available yet.</strong>
+            <div>
+              <strong>No games today.</strong>
+              {gameDay.nextGameDayLabel && <p>Next game day: {gameDay.nextGameDayLabel}</p>}
+            </div>
           </div>
         )}
 
@@ -258,16 +201,19 @@ export function MobileTournamentOverview({
           title="Live now"
           games={gameDay.live}
           teamOrder={teamOrder}
+          confirmedGameIds={confirmedGameIds}
         />
         <GameSection
           title="Up next"
           games={gameDay.upcoming}
           teamOrder={teamOrder}
+          confirmedGameIds={confirmedGameIds}
         />
         <GameSection
           title="Final"
           games={gameDay.final}
           teamOrder={teamOrder}
+          confirmedGameIds={confirmedGameIds}
         />
       </section>
 

@@ -1,6 +1,7 @@
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { withSupabase } from "@supabase/server";
 import { automaticScoreboardDays, buildSchedule, dayRange, easternDay, fetchScoreboards, mapLimited, scoreboardChanges, type Game } from "./scoreboard.ts";
+import { buildOfficialCfpMap, discoveryScoreboardDays, discoverySeason, loadOfficialBracket } from "./discovery.ts";
 
 const response = (body: object, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const cleanKey = (value: unknown) => typeof value === "string" && /^[a-z0-9-]{1,64}$/.test(value) ? value : "";
@@ -12,7 +13,7 @@ const handler = {
     const input = await request.json().catch(() => null);
     if (!input || typeof input !== "object" || Array.isArray(input)) return response({ error: "Invalid JSON request." }, 400);
     const mode = input.mode ?? "auto";
-    if (!["load", "sync", "auto"].includes(mode)) return response({ error: "Unknown mode." }, 400);
+    if (!["load", "sync", "auto", "discover"].includes(mode)) return response({ error: "Unknown mode." }, 400);
 
     async function readGames(key: string): Promise<Game[]> {
       const result = await admin.from("zbowl_games").select("*").eq("season_key", key);
@@ -41,6 +42,41 @@ const handler = {
     }
 
     try {
+      if (mode === "discover") {
+        const now = new Date();
+        const year = discoverySeason(now);
+        if (year === null) return response({ mode, state: "offseason" });
+        const existing = await admin.from("zbowl_seasons").select("season_key")
+          .eq("season_year", year).eq("published", true).eq("is_practice", false).limit(1);
+        if (existing.error) throw existing.error;
+        if (existing.data.length) return response({ mode, year, state: "already-published" });
+
+        const official = await loadOfficialBracket(year);
+        if (!official) return response({ mode, year, state: "waiting-for-cfp-bracket" });
+        const seasonKey = `${year}-espn`;
+        const feed = await fetchScoreboards(discoveryScoreboardDays(year), loadDay);
+        const events = new Map([...feed].filter(([, event]) => event.seasonYear === year));
+        let schedule: Game[];
+        try {
+          schedule = buildSchedule(seasonKey, buildOfficialCfpMap(seasonKey, official, events), events);
+        } catch (err) {
+          return response({ mode, year, state: "waiting-for-confirmed-schedule", reason: (err as Error).message });
+        }
+        const rows = schedule.map((game) => ({ ...game, status: events.get(game.espn_event_id!)?.status ?? "scheduled" }));
+        const upcoming = rows.filter((game) => game.status !== "canceled");
+        const deadline = new Date(Math.min(...upcoming.map((game) => Date.parse(game.kickoff_at))));
+        if (!upcoming.length || deadline <= now || upcoming.some((game) => game.status !== "scheduled")) {
+          return response({ mode, year, state: "too-late-to-open" });
+        }
+        const summary = { mode, year, seasonKey, deadline: deadline.toISOString(),
+          bowls: rows.filter((game) => game.round_number === 0).length,
+          playoff: rows.filter((game) => game.round_number > 0).length };
+        if (input.dryRun === true) return response({ ...summary, state: "ready", dryRun: true });
+        const published = await admin.rpc("publish_discovered_zbowl_season", { p_year: year, p_games: rows });
+        if (published.error) throw published.error;
+        return response({ ...summary, state: published.data });
+      }
+
       if (mode === "auto") {
         const now = new Date();
         const active = await admin.rpc("get_zbowl_espn_season", { p_now: now.toISOString() });

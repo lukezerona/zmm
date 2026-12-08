@@ -4,7 +4,7 @@ import { History, LayoutDashboard, Pencil, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { GameHeaderBrand } from "@/components/game-branding";
 import { BOWL_GAMES_PATH, BOWL_HISTORY_PATH, BOWL_PICKS_PATH, getBowlHistoryPath, getBowlSpreadsheetPath, getCommissionerHref } from "@/lib/tournament-navigation";
-import { AccountMenu } from "../zmm/account-menu";
+import { AccountMenu, type AccountSignOutScope } from "../zmm/account-menu";
 import { TournamentViewSwitcher } from "../zmm/view-switcher";
 import zmm from "../zmm/march-madness.module.css";
 import styles from "./bowl-games.module.css";
@@ -15,7 +15,7 @@ export function BowlGamesHeader({ username, view, picksOpen, isCommissioner, all
   picksOpen?: boolean;
   isCommissioner?: boolean;
   allowLeaving?: () => boolean;
-  onSignOut: () => Promise<void>;
+  onSignOut: (scope: AccountSignOutScope) => Promise<void>;
   archiveYear?: number | null;
   spreadsheetAvailable?: boolean;
 }) {

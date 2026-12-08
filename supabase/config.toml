@@ -21,3 +21,15 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/manage-tournament-launch/deno.json"
 entrypoint = "./functions/manage-tournament-launch/index.ts"
+
+[functions.discover-tournament-season]
+enabled = true
+verify_jwt = false
+import_map = "./functions/discover-tournament-season/deno.json"
+entrypoint = "./functions/discover-tournament-season/index.ts"
+
+[functions.sync-zbowl-games]
+enabled = true
+verify_jwt = false
+import_map = "./functions/sync-zbowl-games/deno.json"
+entrypoint = "./functions/sync-zbowl-games/index.ts"

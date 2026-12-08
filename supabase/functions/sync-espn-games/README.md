@@ -55,35 +55,46 @@ sync error.
 
 ## Seasonal activation
 
-Before a tournament, update `public.espn_sync_config` with the new season year
-and date range. Also add that season's screen positions and official semifinal
-pairings to `public.tournament_region_pairings`. Each side of the screen feeds
-one Final Four game:
+The `discover-tournament-season` Edge Function reads the NCAA's official men's
+Opening Round and Final Four schedule. Deploy it and install
+`supabase/cron/schedule_tournament_season_discovery.sql` to refresh the upcoming
+season in `public.espn_sync_config` automatically. It preserves existing dates
+if a schedule is missing or inconsistent and leaves test overrides alone. A
+secret-authenticated request with `{ "mode": "preview", "seasonYear": 2028 }`
+checks the discovered dates without writing to the database.
 
-```sql
-insert into public.tournament_region_pairings (
-  season_year,
-  left_top_region,
-  left_bottom_region,
-  right_top_region,
-  right_bottom_region
-)
-values (2027, 'east', 'west', 'south', 'midwest')
-on conflict (season_year) do update set
-  left_top_region = excluded.left_top_region,
-  left_bottom_region = excluded.left_bottom_region,
-  right_top_region = excluded.right_top_region,
-  right_bottom_region = excluded.right_bottom_region,
-  updated_at = now();
-```
+Provision `supabase/cron/install_espn_scoreboard_transport.sql` before enabling
+the release watcher. It gives the production discovery and game-import
+functions a service-role-only connection to the ESPN scoreboard through the
+database, which can reach ESPN when direct Edge requests are rejected.
 
-Use the NCAA's announced pairings for that year; the sample region order above
-is only an example. Then set `espn_sync_config.enabled = true`. The lightweight
-`manage-espn-sync-season` job checks the configuration hourly and automatically
-activates the 15-second ESPN poller and Cron-history cleanup during the
-configured window.
+Install `supabase/cron/schedule_selection_sunday_sync.sql` to import the full
+Round of 64 across the first-round game days. Also install
+`supabase/cron/schedule_espn_bracket_release_watch.sql` to look for the published
+field independently of the NCAA calendar. In March and April, it checks the
+ESPN scoreboard every 30 minutes until the imported field reaches tipoff.
+If all 32 correctly seeded matchups are visible but the configured window
+doesn't cover them, it starts the import window without waiting for NCAA
+calendar discovery. Test a past scoreboard without writing anything with
+`{ "mode": "espn-preview", "scanDate": "2026-03-15" }`.
+
+The bracket deadline remains the earliest Round of 64 tipoff from ESPN. The lightweight
+`manage-espn-sync-season` job activates the 15-second ESPN poller, the official
+NCAA region-pairing sync, and Cron-history cleanup in their respective windows.
+
+The official bracket page can return HTTP 404 before the NCAA publishes it.
+When no official pairings have been imported for that season, the function
+returns HTTP 202 for that page response without sending an alert. An asset
+404 or a page 404 after official pairings were imported still alerts. Install
+`supabase/cron/schedule_ncaa_pairing_retries.sql` to keep the hourly checks
+active past the usual cutoff while pairings are missing, up to the end of the
+configured season.
+
+For a production check without saving pairings or sending mail, make a
+secret-authenticated `GET` request to `sync-espn-games?mode=pairings-preview`.
+This uses the same NCAA lookup as the hourly job and suppresses all alerts.
 
 When ESPN marks the championship final, the Edge Function calls
 `finalize_tournament_sync`. That disables the configuration and deactivates
-both tournament jobs. The hourly manager remains active so a future configured
-season can start without manually editing `cron.job`.
+the in-season jobs. Season discovery re-enables the configuration when it
+rolls forward to a new year; the hourly manager remains active year-round.

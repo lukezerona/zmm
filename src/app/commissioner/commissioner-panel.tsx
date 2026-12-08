@@ -483,7 +483,13 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
   }
 
   async function signOut() {
-    await supabase?.auth.signOut();
+    try {
+      const result = await supabase?.auth.signOut({ scope: "local" });
+      if (result?.error) throw result.error;
+    } catch {
+      setError("Couldn’t sign out. Please try again.");
+      return;
+    }
     router.replace("/");
     router.refresh();
   }

@@ -29,7 +29,7 @@ import {
   getTournamentLifecycle,
 } from "@/lib/tournament-lifecycle";
 import { getTournamentStartingPath } from "@/lib/tournament-preference";
-import { AccountMenu } from "../zmm/account-menu";
+import { AccountMenu, type AccountSignOutScope } from "../zmm/account-menu";
 import { BracketBoard } from "./bracket-board";
 import {
   PrintBracketDialog,
@@ -694,7 +694,7 @@ export default function BracketPage() {
     setMessage(`Warning: Your bracket was saved, but ${missing.join(" and ")}.`);
   }
 
-  async function signOut() {
+  async function signOut(scope: AccountSignOutScope) {
     if (
       dirty &&
       !window.confirm(
@@ -708,11 +708,12 @@ export default function BracketPage() {
     if (!client) return;
 
     allowUnsavedExitRef.current = true;
-    const { error: signOutError } = await client.auth.signOut();
-    if (signOutError) {
+    try {
+      const { error: signOutError } = await client.auth.signOut({ scope });
+      if (signOutError) throw signOutError;
+    } catch (error) {
       allowUnsavedExitRef.current = false;
-      setMessage("We couldn’t sign you out. Please try again.");
-      return;
+      throw error;
     }
 
     router.replace("/");
