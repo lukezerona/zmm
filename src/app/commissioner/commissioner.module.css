@@ -973,6 +973,10 @@
     gap: 4px;
   }
 
+  .relinkPanel {
+    order: 0;
+  }
+
   .paidToggle {
     column-gap: 5px;
     padding-inline: 7px;
