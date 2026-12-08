@@ -68,10 +68,10 @@ export function BowlGamesGameDay({ matchups, entryCutoff, liveUpdateState, lastU
         </div>
       </div>
       <div className={styles.gameDayLiveStatus}>
-        <LiveUpdateStatus state={liveUpdateState} />
         <span className={zmm.updatedAt}>
           Updated {lastUpdated.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
         </span>
+        <LiveUpdateStatus state={liveUpdateState} />
       </div>
       {day.games.length > 0 ? (
         <div

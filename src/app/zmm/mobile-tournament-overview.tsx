@@ -158,7 +158,6 @@ export function MobileTournamentOverview({
         </div>
 
         <div className={styles.mobileLiveUpdateRow}>
-          <LiveUpdateStatus state={liveUpdateStatus} />
           {lastUpdated && (
             <span className={styles.updatedAt}>
               Updated{" "}
@@ -168,6 +167,7 @@ export function MobileTournamentOverview({
               })}
             </span>
           )}
+          <LiveUpdateStatus state={liveUpdateStatus} />
         </div>
 
         {!hasGames && (
