@@ -9,7 +9,7 @@ import EntryDeadlineCountdown from "@/components/entry-deadline-countdown";
 import { GameLoadingScreen } from "@/components/game-loading-screen";
 import { isCommissionerUser } from "@/lib/commissioner";
 import { supabase } from "@/lib/supabase";
-import { BOWL_GAMES_PATH, BOWL_HISTORY_PATH, BOWL_SIGN_IN_PATH, getBowlHistoryPath } from "@/lib/tournament-navigation";
+import { BOWL_GAMES_PATH, BOWL_HISTORY_PATH, BOWL_PICKS_PATH, BOWL_SIGN_IN_PATH, getBowlHistoryPath } from "@/lib/tournament-navigation";
 import { getTournamentStartingPath } from "@/lib/tournament-preference";
 import { buildZBowlLeaderboard, deriveZBowlBoard, deriveZBowlResults, getConfirmedZBowlPlayoffMatchups, getZBowlPickOutcomes, isZBowlLocked, type ZBowlGame, type ZBowlSeason, type ZBowlStandings } from "@/lib/zbowl";
 import { archivedBowlSeasons, bowlSeasonGames, bowlStandings, currentBowlSeason } from "./bowl-games-data";
@@ -258,6 +258,11 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
   }, [error, loading, loadingStandings, router, standings.locked, useStartingScreen]);
 
   const picksOpen = Boolean(active && deadline && !standings.locked && elapsedDeadline !== deadline);
+  const redirectToPicks = view === "spreadsheet" && !isArchive && picksOpen && !error;
+  useEffect(() => {
+    if (redirectToPicks) router.replace(BOWL_PICKS_PATH);
+  }, [redirectToPicks, router]);
+
   const rows = useMemo(() => buildZBowlLeaderboard(active?.games ?? [], standings), [active?.games, standings]);
   const selectedEntry = standings.locked && selected !== master ? standings.entries.find((entry) => entry.id === selected) : undefined;
   const selectedId = selectedEntry?.id ?? master;
@@ -305,7 +310,7 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
   const header = <BowlGamesHeader username={username} view={view} picksOpen={picksOpen} isCommissioner={isCommissioner}
     archiveYear={archiveYear} spreadsheetAvailable={standings.locked} onSignOut={signOut} />;
 
-  if (loading || (useStartingScreen && !error)) return <GameLoadingScreen game="bowl-games" />;
+  if (loading || redirectToPicks || (useStartingScreen && !error)) return <GameLoadingScreen game="bowl-games" />;
 
   if (view === "spreadsheet") {
     return (
