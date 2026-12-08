@@ -97,3 +97,111 @@ begin
 end;
 $$;
 reset role;
+
+-- Reassign linked entries, including a locked bowl bracket. The old
+-- owner's oldest remaining ZMM entry becomes primary.
+insert into public.brackets (id, user_id, season_year, display_name, picks, tiebreaker_total)
+values
+  ('b1000000-0000-4000-8000-000000000003', 'a1000000-0000-4000-8000-000000000002',
+    2001, 'Remaining basketball entry', '{}', 142),
+  ('b1000000-0000-4000-8000-000000000004', 'a1000000-0000-4000-8000-000000000003',
+    2001, 'Receiving account primary', '{}', 143);
+
+set local role service_role;
+update public.brackets set user_id = 'a1000000-0000-4000-8000-000000000003'
+where id = 'b1000000-0000-4000-8000-000000000001'
+  and user_id = 'a1000000-0000-4000-8000-000000000002';
+
+update public.zbowl_entries set user_id = 'a1000000-0000-4000-8000-000000000003'
+where id = 'b1000000-0000-4000-8000-000000000002'
+  and user_id = 'a1000000-0000-4000-8000-000000000002';
+
+do $$
+begin
+  if not exists (
+    select 1 from public.brackets b
+    join public.tournament_entries r on r.bracket_id = b.id
+    join public.bracket_payments p on p.bracket_id = b.id
+    where b.id = 'b1000000-0000-4000-8000-000000000001'
+      and b.user_id = 'a1000000-0000-4000-8000-000000000003' and r.owner_user_id = b.user_id
+      and not b.is_primary and b.display_name = 'Retained basketball entry'
+      and b.picks->>'championship' = 'team:retention' and b.tiebreaker_total = 141 and p.is_paid
+  ) or (select count(*) from public.brackets where id in (
+    'b1000000-0000-4000-8000-000000000003', 'b1000000-0000-4000-8000-000000000004'
+  ) and is_primary) <> 2 then
+    raise exception 'ZMM transfer failed to preserve picks, payments, or primary entries';
+  end if;
+
+  if not exists (
+    select 1 from public.zbowl_entries b
+    join public.zbowl_entry_payments p on p.bracket_id = b.id
+    where b.id = 'b1000000-0000-4000-8000-000000000002'
+      and b.user_id = 'a1000000-0000-4000-8000-000000000003'
+      and b.display_name = 'Retained football entry' and b.picks = '{}'::jsonb and b.tiebreaker_total = 45 and p.is_paid
+  ) then raise exception 'Locked Z-Bowl transfer failed to preserve picks or payment'; end if;
+end;
+$$;
+reset role;
+
+set local role service_role;
+update public.brackets set user_id = null
+where id = 'b1000000-0000-4000-8000-000000000004'
+  and user_id = 'a1000000-0000-4000-8000-000000000003';
+
+update public.zbowl_entries set user_id = null
+where id = 'b1000000-0000-4000-8000-000000000002'
+  and user_id = 'a1000000-0000-4000-8000-000000000003';
+
+do $$
+begin
+  if not exists (
+    select 1 from public.brackets b join public.tournament_entries r on r.bracket_id = b.id
+    where b.id = 'b1000000-0000-4000-8000-000000000004'
+      and b.user_id is null and r.owner_user_id is null and not b.is_primary and b.tiebreaker_total = 143
+  ) or not exists (
+    select 1 from public.brackets b join public.bracket_payments p on p.bracket_id = b.id
+    where b.id = 'b1000000-0000-4000-8000-000000000001' and b.is_primary and p.is_paid
+  ) then raise exception 'ZMM unlink or primary promotion failed'; end if;
+
+  if not exists (
+    select 1 from public.zbowl_entries b join public.zbowl_entry_payments p on p.bracket_id = b.id
+    where b.id = 'b1000000-0000-4000-8000-000000000002'
+      and b.user_id is null and b.picks = '{}'::jsonb and b.tiebreaker_total = 45 and p.is_paid
+  ) then raise exception 'Z-Bowl unlink failed to preserve the bracket or payment'; end if;
+end;
+$$;
+reset role;
+
+-- Commissioner deletion removes the selected bracket and its dependent rows,
+-- but not its account or other entries. Roll back all fixtures after testing.
+insert into public.brackets (id, user_id, season_year, display_name, picks, tiebreaker_total)
+values ('b1000000-0000-4000-8000-000000000005', 'a1000000-0000-4000-8000-000000000003',
+  2001, 'Remaining receiving account entry', '{}', 144);
+
+set local role service_role;
+delete from public.brackets
+where id = 'b1000000-0000-4000-8000-000000000001'
+  and user_id = 'a1000000-0000-4000-8000-000000000003';
+
+delete from public.zbowl_entries
+where id = 'b1000000-0000-4000-8000-000000000002' and user_id is null;
+reset role;
+
+do $$
+begin
+  if exists (select 1 from public.brackets where id = 'b1000000-0000-4000-8000-000000000001')
+    or exists (select 1 from public.bracket_payments where bracket_id = 'b1000000-0000-4000-8000-000000000001')
+    or exists (select 1 from public.tournament_entries where bracket_id = 'b1000000-0000-4000-8000-000000000001')
+    or not exists (select 1 from public.brackets where id = 'b1000000-0000-4000-8000-000000000005'
+      and user_id = 'a1000000-0000-4000-8000-000000000003' and is_primary and tiebreaker_total = 144)
+    or not exists (select 1 from auth.users where id = 'a1000000-0000-4000-8000-000000000003') then
+    raise exception 'ZMM delete failed to remove only the intended bracket or promote the next primary';
+  end if;
+
+  if exists (select 1 from public.zbowl_entries where id = 'b1000000-0000-4000-8000-000000000002')
+    or exists (select 1 from public.zbowl_entry_payments where bracket_id = 'b1000000-0000-4000-8000-000000000002')
+    or not exists (select 1 from public.zbowl_seasons where season_key = 'retention-fixture') then
+    raise exception 'Z-Bowl delete failed to remove only the intended bracket and its payment';
+  end if;
+end;
+$$;

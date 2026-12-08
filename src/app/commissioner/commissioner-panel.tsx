@@ -18,20 +18,26 @@ import {
   LoaderCircle,
   LogOut,
   MailCheck,
+  Pencil,
   RefreshCw,
   Save,
   Search,
   Send,
   ShieldCheck,
+  Trash2,
+  Unlink,
   Users,
   WalletCards,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { BOWL_GAMES_PATH, MARCH_MADNESS_PATH, resolveCommissionerReturnDestination, type CommissionerGame } from "@/lib/tournament-navigation";
+import { OverflowName } from "../zmm/overflow-name";
 import styles from "./commissioner.module.css";
 
 type CommissionerBracket = {
   id: string;
+  accountId: string | null;
+  createdAt: string;
   seasonYear: number;
   seasonLabel?: string;
   displayName: string;
@@ -46,6 +52,15 @@ type CommissionerBracket = {
   paidAt: string | null;
   updatedAt: string | null;
 };
+
+type RelinkAccount = {
+  id: string;
+  username: string;
+  email: string | null;
+};
+
+type RelinkSearch = { query: string; accounts?: RelinkAccount[]; error?: string };
+type AccountEditMode = "edit" | "unlink" | "delete-bracket";
 
 type PaymentDraft = {
   isPaid: boolean;
@@ -117,7 +132,11 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
   const [savingId, setSavingId] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [relinkingId, setRelinkingId] = useState<string | null>(null);
-  const [relinkUsername, setRelinkUsername] = useState("");
+  const [accountEditMode, setAccountEditMode] = useState<AccountEditMode>("edit");
+  const [relinkQuery, setRelinkQuery] = useState("");
+  const [relinkSearch, setRelinkSearch] = useState<RelinkSearch | null>(null);
+  const [relinkAccount, setRelinkAccount] = useState<RelinkAccount | null>(null);
+  const [relinkError, setRelinkError] = useState("");
   const [relinkBusy, setRelinkBusy] = useState(false);
   const [launchStatus, setLaunchStatus] =
     useState<TournamentLaunchStatus | null>(null);
@@ -131,6 +150,9 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
   const paymentsEndpoint = isBowl ? "/api/commissioner/payments?pool=z-bowl" : "/api/commissioner/payments";
   const launchEndpoint = isBowl ? "/api/commissioner/launch?pool=z-bowl" : "/api/commissioner/launch";
   const shortName = isBowl ? "Z-Bowl" : "ZMM";
+  const lookup = relinkQuery.trim().toLowerCase();
+  const canSearch = lookup.replace(/^@/, "").length >= 2;
+  const currentMatches = relinkSearch?.query === lookup ? relinkSearch : null;
 
   const accessToken = useCallback(async () => {
     const client = supabase;
@@ -145,29 +167,127 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
     return sessionResult.data.session?.access_token ?? null;
   }, []);
 
-  async function relinkBracket(bracket: CommissionerBracket) {
-    const username = relinkUsername.trim().replace(/^@/, "").toLowerCase();
-    if (!username || relinkBusy) return;
-    if (!window.confirm(`Link "${bracket.displayName}" (${bracket.seasonLabel ?? bracket.seasonYear}) to @${username}? Picks and payments will not change.`)) return;
+  function startAccountEdit(bracket: CommissionerBracket, mode: AccountEditMode) {
+    if (relinkingId === bracket.id && accountEditMode === mode) {
+      setRelinkingId(null);
+      return;
+    }
+    setRelinkQuery("");
+    setRelinkSearch(null);
+    setRelinkAccount(null);
+    setRelinkError("");
+    setAccountEditMode(mode);
+    setRelinkingId(bracket.id);
+  }
 
+  useEffect(() => {
+    if (!relinkingId || accountEditMode !== "edit" || relinkAccount || !canSearch) return;
+    const abort = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const token = (await supabase?.auth.getSession())?.data.session?.access_token;
+        if (!token) throw new Error("Please sign in again.");
+        if (abort.signal.aborted) return;
+        const response = await fetch(paymentsEndpoint, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ query: lookup }),
+          signal: abort.signal,
+        });
+        const data = await response.json() as Omit<RelinkSearch, "query">;
+        if (!response.ok || !Array.isArray(data.accounts)) {
+          throw new Error(data.error || "Account search could not be completed.");
+        }
+        if (!abort.signal.aborted) setRelinkSearch({ query: lookup, accounts: data.accounts });
+      } catch (error) {
+        if (!abort.signal.aborted) setRelinkSearch({
+          query: lookup,
+          error: error instanceof Error ? error.message : "Account search could not be completed.",
+        });
+      }
+    }, 250);
+    return () => {
+      window.clearTimeout(timer);
+      abort.abort();
+    };
+  }, [relinkingId, accountEditMode, relinkAccount, canSearch, lookup, paymentsEndpoint]);
+
+  function updateBracketRow(bracket: CommissionerBracket, change: Partial<CommissionerBracket> | null) {
+    setBrackets((previous) => {
+      const replacementPrimary = !isBowl && bracket.isPrimary && bracket.accountId !== null
+        ? previous.filter((entry) => entry.id !== bracket.id &&
+          entry.accountId === bracket.accountId && entry.seasonYear === bracket.seasonYear)
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))[0]?.id
+        : undefined;
+      return previous.filter((entry) => change !== null || entry.id !== bracket.id)
+        .map((entry) => entry.id === bracket.id
+        ? { ...entry, ...change }
+        : entry.id === replacementPrimary ? { ...entry, isPrimary: true } : entry);
+    });
+  }
+
+  async function relinkBracket(bracket: CommissionerBracket) {
+    if (!relinkAccount || relinkBusy || accountEditMode !== "edit" ||
+        relinkingId !== bracket.id || relinkAccount.id === bracket.accountId) return;
     setRelinkBusy(true);
-    setError("");
+    setRelinkError("");
     try {
       const token = await accessToken();
       if (!token) throw new Error("Please sign in again.");
       const response = await fetch(paymentsEndpoint, {
         method: "PUT",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ bracketId: bracket.id, username }),
+        body: JSON.stringify({
+          bracketId: bracket.id,
+          accountId: relinkAccount.id,
+          expectedOwnerId: bracket.accountId,
+          username: relinkAccount.username,
+          email: relinkAccount.email,
+        }),
       });
       const data = await response.json() as Pick<CommissionerBracket, "username" | "email" | "isPrimary"> & { error?: string };
       if (!response.ok) throw new Error(data.error || "The bracket could not be relinked.");
-      setBrackets((previous) => previous.map((entry) => entry.id === bracket.id
-        ? { ...entry, username: data.username, email: data.email, isPrimary: data.isPrimary, isUnassigned: false }
-        : entry));
+      updateBracketRow(bracket, { accountId: relinkAccount.id, username: data.username,
+        email: data.email, isPrimary: data.isPrimary, isUnassigned: false });
       setRelinkingId(null);
     } catch (error) {
-      setError(error instanceof Error ? error.message : "The bracket could not be relinked.");
+      setRelinkError(error instanceof Error ? error.message : "The bracket could not be relinked.");
+    } finally {
+      setRelinkBusy(false);
+    }
+  }
+
+  async function removeBracketOrOwner(bracket: CommissionerBracket, action: "unlink" | "delete-bracket") {
+    const deleting = action === "delete-bracket";
+    if ((!deleting && !bracket.accountId) || relinkBusy || savingId === bracket.id ||
+        accountEditMode !== action || relinkingId !== bracket.id) return;
+    const failure = deleting ? "The bracket could not be deleted." : "The account could not be disconnected.";
+    setRelinkBusy(true);
+    setRelinkError("");
+    try {
+      const token = await accessToken();
+      if (!token) throw new Error("Please sign in again.");
+      const response = await fetch(paymentsEndpoint, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ action, bracketId: bracket.id, expectedOwnerId: bracket.accountId }),
+      });
+      const data = await response.json() as { deleted?: boolean; unlinked?: boolean; error?: string };
+      if (!response.ok || !(deleting ? data.deleted : data.unlinked)) throw new Error(data.error || failure);
+      if (deleting) {
+        updateBracketRow(bracket, null);
+        setDrafts((previous) => {
+          const remaining = { ...previous };
+          delete remaining[bracket.id];
+          return remaining;
+        });
+      } else {
+        updateBracketRow(bracket, { accountId: null, username: "unassigned", email: null,
+          isPrimary: false, isUnassigned: true });
+      }
+      setRelinkingId(null);
+    } catch (error) {
+      setRelinkError(error instanceof Error ? error.message : failure);
     } finally {
       setRelinkBusy(false);
     }
@@ -774,52 +894,135 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
               >
                 <div className={styles.bracketIdentity}>
                   <span>{bracket.seasonLabel ?? bracket.seasonYear}</span>
-                  <strong>{bracket.displayName}</strong>
+                  <strong><OverflowName text={bracket.displayName} autoScrollOnMobile /></strong>
                   {bracket.isPrimary && <small>Primary bracket</small>}
                 </div>
 
-                <div className={styles.account}>
-                  {bracket.isUnassigned ? <>
-                    <strong>No account linked</strong>
-                    {relinkingId === bracket.id ? (
-                      <form className={styles.relinkForm} onSubmit={(event) => {
-                        event.preventDefault();
-                        void relinkBracket(bracket);
-                      }}>
-                        <label>
-                          <span>Account username</span>
-                          <input value={relinkUsername} onChange={(event) => setRelinkUsername(event.target.value)}
-                            placeholder="@username" maxLength={65} autoCapitalize="none" autoComplete="off" spellCheck={false} required />
-                        </label>
-                        <button type="submit" disabled={relinkBusy}>Confirm link</button>
-                        <button type="button" disabled={relinkBusy} onClick={() => setRelinkingId(null)}>Cancel</button>
-                      </form>
-                    ) : (
-                      <button className={styles.relinkButton} type="button" disabled={relinkBusy} onClick={() => {
-                        setRelinkUsername("");
-                        setRelinkingId(bracket.id);
-                      }}>Relink bracket</button>
-                    )}
-                  </> : <>
-                    <strong>@{bracket.username}</strong>
-                    <span>{bracket.email ?? "No account email"}</span>
-                  </>}
+                <div className={styles.accountPayment}>
+                  <div className={styles.accountSlot}>
+                    <div className={styles.account}>
+                      {bracket.isUnassigned ? <strong>No account linked</strong> : <>
+                        <strong><OverflowName text={`@${bracket.username}`} autoScrollOnMobile /></strong>
+                        <span className={styles.accountEmail}>{bracket.email
+                          ? <OverflowName text={bracket.email} autoScrollOnMobile />
+                          : "No account email"}</span>
+                      </>}
+                    </div>
+                    <button className={styles.editAccountButton} type="button" disabled={relinkBusy}
+                      aria-label={`${bracket.isUnassigned ? "Link" : "Edit"} account for ${bracket.displayName}`}
+                      aria-expanded={relinkingId === bracket.id && accountEditMode === "edit"}
+                      title={bracket.isUnassigned ? "Link account" : "Edit linked account"}
+                      onClick={() => startAccountEdit(bracket, "edit")}>
+                      <Pencil size={15} aria-hidden="true" />
+                    </button>
+                    {bracket.accountId ? (
+                      <button className={styles.editAccountButton} type="button" disabled={relinkBusy}
+                        aria-label={`Unlink account from ${bracket.displayName}`}
+                        aria-expanded={relinkingId === bracket.id && accountEditMode === "unlink"}
+                        title="Unlink account" onClick={() => startAccountEdit(bracket, "unlink")}>
+                        <Unlink size={15} aria-hidden="true" />
+                      </button>
+                    ) : <span aria-hidden="true" />}
+                    <button className={`${styles.editAccountButton} ${styles.deleteBracketButton}`}
+                      type="button" disabled={relinkBusy || savingId === bracket.id}
+                      aria-label={`Delete bracket for ${bracket.displayName}`}
+                      aria-expanded={relinkingId === bracket.id && accountEditMode === "delete-bracket"}
+                      title="Delete bracket" onClick={() => startAccountEdit(bracket, "delete-bracket")}>
+                      <Trash2 size={15} aria-hidden="true" />
+                    </button>
+                  </div>
+                  <label className={styles.paidToggle}>
+                    <input
+                      type="checkbox"
+                      checked={draft.isPaid}
+                      onChange={(event) => updateDraft(bracket.id, "isPaid", event.target.checked)}
+                    />
+                    <span>{draft.isPaid ? "Paid" : "Unpaid"}</span>
+                    {bracket.isPaid && bracket.paidAt && <small>{paidDate(bracket.paidAt)}</small>}
+                  </label>
                 </div>
-
-                <label className={styles.paidToggle}>
-                  <input
-                    type="checkbox"
-                    checked={draft.isPaid}
-                    onChange={(event) =>
-                      updateDraft(bracket.id, "isPaid", event.target.checked)
-                    }
-                  />
-                  <span>{draft.isPaid ? "Paid" : "Unpaid"}</span>
-                  {bracket.isPaid && bracket.paidAt && (
-                    <small>{paidDate(bracket.paidAt)}</small>
-                  )}
-                </label>
-
+                    {relinkingId === bracket.id ? (
+                      <div className={`${styles.relinkForm} ${styles.relinkPanel}`}>
+                        {accountEditMode === "delete-bracket" ? (
+                          <>
+                            <p className={styles.relinkReview} role="status">
+                              Permanently delete <b>{bracket.displayName}</b>{" "}
+                              ({shortName} {bracket.seasonLabel ?? bracket.seasonYear})?
+                              <br />This removes the bracket, picks, and payment record. The account stays intact.
+                            </p>
+                            <button className={styles.confirmDelete} type="button" disabled={relinkBusy || savingId === bracket.id}
+                              onClick={() => void removeBracketOrOwner(bracket, "delete-bracket")}>
+                              {relinkBusy ? "Deleting…" : "Confirm delete"}
+                            </button>
+                          </>
+                        ) : accountEditMode === "unlink" ? (
+                          <>
+                            <p className={styles.relinkReview} role="status">
+                              Unlink <b>@{bracket.username}</b> from <b>{bracket.displayName}</b>{" "}
+                              ({shortName} {bracket.seasonLabel ?? bracket.seasonYear})?
+                              <br />The bracket, picks, and payment record will stay intact.
+                            </p>
+                            <button type="button" disabled={relinkBusy || savingId === bracket.id}
+                              onClick={() => void removeBracketOrOwner(bracket, "unlink")}>
+                              {relinkBusy ? "Unlinking…" : "Confirm unlink"}
+                            </button>
+                          </>
+                        ) : relinkAccount ? (
+                          <>
+                            <p className={styles.relinkReview} role="status">
+                              {bracket.isUnassigned ? "Link " : "Move "}<b>{bracket.displayName}</b> ({shortName} {bracket.seasonLabel ?? bracket.seasonYear})
+                              {!bracket.isUnassigned && <> from <b>@{bracket.username}</b></>}
+                              {" "}to{" "}
+                              <b>@{relinkAccount.username}</b>
+                              {relinkAccount.email && <> ({relinkAccount.email})</>}?
+                              <br />Picks and payments won&apos;t change.
+                            </p>
+                            <button type="button" disabled={relinkBusy} onClick={() => void relinkBracket(bracket)}>
+                              {relinkBusy ? "Saving…" : bracket.isUnassigned ? "Confirm link" : "Confirm change"}
+                            </button>
+                            <button type="button" disabled={relinkBusy} onClick={() => {
+                              setRelinkAccount(null);
+                              setRelinkError("");
+                            }}>Change account</button>
+                          </>
+                        ) : (
+                          <>
+                            <label>
+                              <span>Search by email or username</span>
+                              <input type="search" value={relinkQuery} onChange={(event) => {
+                                setRelinkQuery(event.target.value);
+                                setRelinkError("");
+                              }} placeholder="Start typing an email or username" maxLength={254}
+                                autoCapitalize="none" autoComplete="off" spellCheck={false} />
+                            </label>
+                            {canSearch && (
+                              currentMatches?.error ? (
+                                <p className={styles.relinkError} role="alert">{currentMatches.error}</p>
+                              ) : currentMatches?.accounts?.length ? (
+                                <ul className={styles.relinkMatches} aria-label="Matching accounts">
+                                  {currentMatches.accounts.map((account) => (
+                                    <li key={account.id}>
+                                      <button type="button" disabled={account.id === bracket.accountId}
+                                        onClick={() => setRelinkAccount(account)}>
+                                        <b>@{account.username}</b>
+                                        {account.email && <span>{account.email}</span>}
+                                        {account.id === bracket.accountId && <span>Current account</span>}
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                <p className={styles.relinkReview} role="status">
+                                  {currentMatches ? "No matching accounts." : "Searching…"}
+                                </p>
+                              )
+                            )}
+                          </>
+                        )}
+                        {relinkError && <p className={styles.relinkError} role="alert">{relinkError}</p>}
+                        <button type="button" disabled={relinkBusy} onClick={() => setRelinkingId(null)}>Cancel</button>
+                      </div>
+                    ) : null}
                 <label className={styles.field}>
                   <span>Amount</span>
                   <div className={styles.moneyInput}>

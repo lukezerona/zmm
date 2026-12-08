@@ -11,6 +11,7 @@ export const runtime = "nodejs";
 const noStoreHeaders = { "Cache-Control": "no-store" };
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const accountSearchLimit = 8;
 
 type CommissionerUser = {
   id: string;
@@ -23,6 +24,7 @@ type AuthorizationResult =
 type BracketRow = {
   id: string;
   user_id: string | null;
+  created_at: string;
   season_year: number;
   display_name: string;
   is_primary: boolean;
@@ -31,6 +33,7 @@ type BracketRow = {
 type BowlEntryRow = {
   id: string;
   user_id: string | null;
+  created_at: string;
   display_name: string;
   zbowl_seasons: { season_year: number; is_practice: boolean };
 };
@@ -41,6 +44,15 @@ type ProfileRow = {
   user_id: string;
   username: string;
 };
+
+type AccountMatch = { id: string; username: string; email: string | null; rank: number };
+
+function accountMatchRank(value: string, query: string) {
+  const normalized = value.toLowerCase();
+  if (normalized === query) return 0;
+  if (normalized.startsWith(query)) return 1;
+  return normalized.includes(query) ? 2 : Infinity;
+}
 
 type PaymentRow = {
   bracket_id: string;
@@ -117,8 +129,8 @@ export async function GET(request: Request) {
     const [bracketsResult, profilesResult, paymentsResult, usersResult] =
       await Promise.all([
         pool.pool === "z-bowl"
-          ? admin.from(pool.brackets).select("id, user_id, display_name, zbowl_seasons!inner(season_year, is_practice)").order("display_name")
-          : admin.from(pool.brackets).select("id, user_id, season_year, display_name, is_primary").order("season_year", { ascending: false }).order("display_name"),
+          ? admin.from(pool.brackets).select("id, user_id, created_at, display_name, zbowl_seasons!inner(season_year, is_practice)").order("display_name")
+          : admin.from(pool.brackets).select("id, user_id, created_at, season_year, display_name, is_primary").order("season_year", { ascending: false }).order("display_name"),
         admin.from("profiles").select("user_id, username"),
         admin
           .from(pool.payments)
@@ -172,6 +184,8 @@ export async function GET(request: Request) {
       const payment = payments.get(bracket.id);
       return {
         id: bracket.id,
+        accountId: bracket.user_id,
+        createdAt: bracket.created_at,
         seasonYear: bracket.season_year,
         seasonLabel: bracket.seasonLabel,
         displayName: bracket.display_name,
@@ -200,6 +214,55 @@ export async function GET(request: Request) {
   }
 }
 
+// Account lookup is read-only. Keep the search term out of the URL and never
+// send the full Auth user list to the browser.
+export async function POST(request: Request) {
+  const authorization = await authorizeCommissioner(request);
+  if (authorization.response) return authorization.response;
+  if (!paymentPool(request)) return jsonError("Unknown tournament pool.", 400);
+
+  const admin = getSupabaseAdmin();
+  if (!admin) return jsonError("Commissioner tools are temporarily unavailable.", 503);
+
+  const body: { query?: unknown } | null = await request.json().catch(() => null);
+  const input = typeof body?.query === "string" ? body.query.trim().toLowerCase() : "";
+  const usernameOnly = input.startsWith("@");
+  const query = usernameOnly ? input.slice(1) : input;
+  if (query.length < 2 || query.length > 254 || /\s/.test(query)) {
+    return jsonError("Enter at least two characters of the email or username.", 400);
+  }
+
+  const matches: AccountMatch[] = [];
+  const perPage = 100;
+  for (let page = 1; ; page += 1) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage });
+    if (error) return jsonError("Account search could not be completed. Try again.", 500);
+    const users = new Map(data.users.map((user) => [user.id, user.email ?? null]));
+    if (users.size === 0) break;
+
+    const profiles = await admin.from("profiles").select("user_id, username").in("user_id", [...users.keys()]);
+    if (profiles.error) return jsonError("Account search could not be completed. Try again.", 500);
+    for (const profile of profiles.data as ProfileRow[]) {
+      if (!profile.username || !users.has(profile.user_id)) continue;
+      const email = users.get(profile.user_id) ?? null;
+      const rank = Math.min(
+        accountMatchRank(profile.username, query),
+        usernameOnly ? Infinity : accountMatchRank(email ?? "", query),
+      );
+      if (Number.isFinite(rank) && !matches.some(({ id }) => id === profile.user_id)) {
+        matches.push({ id: profile.user_id, username: profile.username, email, rank });
+      }
+    }
+    matches.sort((a, b) => a.rank - b.rank || a.username.localeCompare(b.username) || a.id.localeCompare(b.id));
+    matches.splice(accountSearchLimit);
+    if (data.users.length < perPage) break;
+  }
+
+  return NextResponse.json({
+    accounts: matches.map(({ id, username, email }) => ({ id, username, email })),
+  }, { headers: noStoreHeaders });
+}
+
 export async function PUT(request: Request) {
   const authorization = await authorizeCommissioner(request);
   if (authorization.response) return authorization.response;
@@ -209,25 +272,36 @@ export async function PUT(request: Request) {
   if (!pool) return jsonError("Unknown tournament pool.", 400);
   if (!admin) return jsonError("Commissioner tools are temporarily unavailable.", 503);
 
-  const body: { bracketId?: unknown; username?: unknown } = await request.json().catch(() => null);
+  const body: { bracketId?: unknown; accountId?: unknown; expectedOwnerId?: unknown; username?: unknown; email?: unknown } | null =
+    await request.json().catch(() => null);
   const bracketId = typeof body?.bracketId === "string" ? body.bracketId : "";
-  const username = typeof body?.username === "string" ? body.username.trim().replace(/^@/, "").toLowerCase() : "";
-  if (!uuidPattern.test(bracketId) || !username || username.length > 64) {
-    return jsonError("Enter the account username and choose a saved bracket.", 400);
+  const accountId = typeof body?.accountId === "string" ? body.accountId : "";
+  const expectedOwnerId = body?.expectedOwnerId;
+  if (!uuidPattern.test(bracketId) || !uuidPattern.test(accountId) ||
+      (expectedOwnerId !== null && (typeof expectedOwnerId !== "string" || !uuidPattern.test(expectedOwnerId))) ||
+      typeof body?.username !== "string" || !body.username || body.username.length > 64 ||
+      (body.email !== null && (typeof body.email !== "string" || body.email.length > 254))) {
+    return jsonError("Find the account and confirm the bracket link first.", 400);
   }
+  if (expectedOwnerId === accountId) return jsonError("This bracket is already linked to that account.", 409);
 
-  const account = await admin.from("profiles").select("user_id, username").eq("username", username).maybeSingle();
+  const account = await admin.from("profiles").select("user_id, username").eq("user_id", accountId).maybeSingle();
   if (account.error) return jsonError("The account could not be looked up. Try again.", 500);
   const profile = account.data as ProfileRow | null;
-  if (!profile) return jsonError("No completed account matches that username.", 404);
+  if (!profile) return jsonError("The account is no longer available.", 409);
 
   const owner = await admin.auth.admin.getUserById(profile.user_id);
   if (owner.error || !owner.data.user) return jsonError("The account is no longer available.", 409);
+  if (profile.username !== body.username || (owner.data.user.email ?? null) !== body.email) {
+    return jsonError("The account details changed. Find the account again before linking it.", 409);
+  }
 
-  const updated = await admin.from(pool.brackets)
+  const update = admin.from(pool.brackets)
     .update({ user_id: profile.user_id } as never)
-    .eq("id", bracketId)
-    .is("user_id", null)
+    .eq("id", bracketId);
+  const updated = await (expectedOwnerId === null
+    ? update.is("user_id", null)
+    : update.eq("user_id", expectedOwnerId))
     .select(pool.pool === "zmm" ? "id, is_primary" : "id")
     .maybeSingle();
 
@@ -237,13 +311,50 @@ export async function PUT(request: Request) {
   if (updated.error?.code === "23503") return jsonError("The account is no longer available.", 409);
   if (updated.error) return jsonError("The bracket could not be relinked. Try again.", 500);
   const linked = updated.data as { id: string; is_primary?: boolean } | null;
-  if (!linked) return jsonError("This bracket is no longer available to relink.", 409);
+  if (!linked) return jsonError("This bracket’s linked account changed. Refresh before updating it.", 409);
 
   return NextResponse.json({
     username: profile.username,
     email: owner.data.user.email ?? null,
     isPrimary: linked.is_primary === true,
   }, { headers: noStoreHeaders });
+}
+
+export async function DELETE(request: Request) {
+  const authorization = await authorizeCommissioner(request);
+  if (authorization.response) return authorization.response;
+
+  const pool = paymentPool(request);
+  const admin = getSupabaseAdmin();
+  if (!pool) return jsonError("Unknown tournament pool.", 400);
+  if (!admin) return jsonError("Commissioner tools are temporarily unavailable.", 503);
+
+  const body: { action?: unknown; bracketId?: unknown; expectedOwnerId?: unknown } | null =
+    await request.json().catch(() => null);
+  const action = body?.action;
+  const bracketId = body?.bracketId;
+  const expectedOwnerId = body?.expectedOwnerId;
+  if ((action !== "unlink" && action !== "delete-bracket") ||
+      typeof bracketId !== "string" || !uuidPattern.test(bracketId) ||
+      (expectedOwnerId !== null &&
+        (typeof expectedOwnerId !== "string" || !uuidPattern.test(expectedOwnerId))) ||
+      (action === "unlink" && expectedOwnerId === null)) {
+    return jsonError("Choose a bracket and confirm the action first.", 400);
+  }
+
+  const deleting = action === "delete-bracket";
+  const table = admin.from(pool.brackets);
+  // Only the explicit delete action removes the bracket and its dependent records.
+  const change = (deleting ? table.delete() : table.update({ user_id: null } as never)).eq("id", bracketId);
+  const { data, error } = await (expectedOwnerId === null
+    ? change.is("user_id", null)
+    : change.eq("user_id", expectedOwnerId))
+    .select("id")
+    .maybeSingle();
+
+  if (error) return jsonError(deleting ? "The bracket could not be deleted. Try again." : "The account could not be disconnected. Try again.", 500);
+  if (!data) return jsonError("This bracket or its linked account changed. Refresh before continuing.", 409);
+  return NextResponse.json(deleting ? { deleted: true } : { unlinked: true }, { headers: noStoreHeaders });
 }
 
 export async function PATCH(request: Request) {

@@ -48,8 +48,76 @@ const request = (body) => new Request("https://zmm.example.test/api/auth/recover
   method: "POST", body: JSON.stringify(body),
 });
 
-test("only the commissioner can relink one unassigned entry without editing picks or payments", async () => {
+test("commissioner search suggests limited partial matches across pages without linking any bracket", async () => {
+  const accountId = "b1000000-0000-4000-8000-000000000002";
+  const calls = [];
+  let commissioner = false;
+  const directory = [
+    ...Array.from({ length: 100 }, (_, index) => ({
+      id: `other-${index}`, email: `group${index}@example.test`, username: `group${index}`,
+    })),
+    { id: "substring", email: "myfamily@example.test", username: "relative" },
+    { id: "prefix", email: "other@example.test", username: "familyhelper" },
+    { id: "pending", email: "pending@example.test" },
+    { id: accountId, email, username: "familyplayer" },
+  ];
+  const { POST } = load("src/app/api/commissioner/payments/route.ts", {
+    "next/server": { NextResponse },
+    "@/lib/commissioner": { isCommissionerUser: () => commissioner },
+    "@/lib/supabase-server": {
+      getServerAuthClient: () => ({ auth: { getUser: async () => ({ data: { user: { id: userId } } }) } }),
+      getSupabaseAdmin: () => ({
+        auth: { admin: {
+          async listUsers({ page, perPage }) {
+            calls.push(["listUsers", page]);
+            return { data: { users: directory.slice((page - 1) * perPage, page * perPage) } };
+          },
+          getUserById: async () => ({ data: { user: { email } } }),
+        } },
+        from(table) {
+          assert.equal(table, "profiles");
+          return { select: () => ({ in: async (column, ids) => {
+            assert.equal(column, "user_id");
+            return { data: directory.filter((u) => u.username && ids.includes(u.id))
+              .map((u) => ({ user_id: u.id, username: u.username })) };
+          } }) };
+        },
+      }),
+    },
+  });
+  const call = (query, token = "fixture") => POST(new Request(
+    "https://zmm.example.test/api/commissioner/payments?pool=z-bowl", {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: JSON.stringify({ query }),
+    },
+  ));
+
+  assert.equal((await call(email, "")).status, 401);
+  assert.equal((await call(email)).status, 403);
+  assert.deepEqual(calls, []);
+  commissioner = true;
+  assert.equal((await call("f")).status, 400);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(await (await call("pending")).json(), { accounts: [] });
+  assert.deepEqual(calls.splice(0), [["listUsers", 1], ["listUsers", 2]]);
+  const result = await call(" FAMILY@EXAMPLE.TEST ");
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get("cache-control"), "no-store");
+  const { accounts } = await result.json();
+  assert.deepEqual(accounts[0], { id: accountId, username: "familyplayer", email });
+  assert.deepEqual(accounts.map((account) => account.id), [accountId, "substring"]);
+  const ids = async (query) => (await (await call(query)).json()).accounts.map((account) => account.id);
+  assert.deepEqual(await ids("family"), ["prefix", accountId, "substring"]);
+  assert.deepEqual(await ids(" @Family "), ["prefix", accountId]);
+  assert.deepEqual(await ids("mily@exa"), [accountId, "substring"]);
+  assert.equal((await ids("group")).length, 8);
+});
+
+test("only the commissioner can confirm a link or transfer from the expected owner", async () => {
   const bracketId = "b1000000-0000-4000-8000-000000000001";
+  const accountId = "b1000000-0000-4000-8000-000000000002";
+  const formerOwnerId = "b1000000-0000-4000-8000-000000000003";
   const calls = [];
   let commissioner = false;
   let assigned = false;
@@ -69,7 +137,7 @@ test("only the commissioner can relink one unassigned entry without editing pick
             is: (...args) => { calls.push(["is", ...args]); return chain; },
             update: (data) => { calls.push(["update", Object.entries(data)]); return chain; },
             maybeSingle: async () => table === "profiles"
-              ? { data: lookupFound ? { user_id: userId, username: "familyplayer" } : null }
+              ? { data: lookupFound ? { user_id: accountId, username: "familyplayer" } : null }
               : { data: assigned ? null : { id: bracketId, is_primary: true } },
           };
           return chain;
@@ -78,11 +146,12 @@ test("only the commissioner can relink one unassigned entry without editing pick
     },
   });
 
-  const call = (pool = "zmm", token = "fixture") => PUT(new Request(
+  const confirmed = { bracketId, accountId, expectedOwnerId: null, username: "familyplayer", email };
+  const call = (pool = "zmm", token = "fixture", body = confirmed) => PUT(new Request(
     `https://zmm.example.test/api/commissioner/payments?pool=${pool}`, {
       method: "PUT",
       headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: JSON.stringify({ bracketId, username: " @FamilyPlayer " }),
+      body: JSON.stringify(body),
     },
   ));
 
@@ -90,10 +159,18 @@ test("only the commissioner can relink one unassigned entry without editing pick
   assert.equal((await call()).status, 403);
   assert.deepEqual(calls, []);
   commissioner = true;
+  assert.equal((await call("zmm", "fixture", { bracketId, username: "familyplayer" })).status, 400);
+  assert.deepEqual(calls, []);
+  assert.equal((await call("zmm", "fixture", { ...confirmed, expectedOwnerId: accountId })).status, 409);
+  assert.deepEqual(calls, []);
   lookupFound = false;
-  assert.equal((await call()).status, 404);
+  assert.equal((await call()).status, 409);
   assert.ok(calls.every((call) => call[0] !== "update"));
   lookupFound = true;
+  for (const changed of [{ email: "old@example.test" }, { username: "oldusername" }]) {
+    assert.equal((await call("zmm", "fixture", { ...confirmed, ...changed })).status, 409);
+    assert.ok(calls.every((call) => call[0] !== "update"));
+  }
   for (const [pool, table] of [["zmm", "brackets"], ["z-bowl", "zbowl_entries"]]) {
     calls.length = 0;
     const response = await call(pool);
@@ -101,12 +178,83 @@ test("only the commissioner can relink one unassigned entry without editing pick
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal((await response.json()).username, "familyplayer");
     assert.deepEqual(calls, [
-      ["from", "profiles"], ["eq", "username", "familyplayer"],
-      ["from", table], ["update", [["user_id", userId]]],
+      ["from", "profiles"], ["eq", "user_id", accountId],
+      ["from", table], ["update", [["user_id", accountId]]],
       ["eq", "id", bracketId], ["is", "user_id", null],
+    ]);
+    calls.length = 0;
+    assert.equal((await call(pool, "fixture", { ...confirmed, expectedOwnerId: formerOwnerId })).status, 200);
+    assert.deepEqual(calls, [
+      ["from", "profiles"], ["eq", "user_id", accountId],
+      ["from", table], ["update", [["user_id", accountId]]],
+      ["eq", "id", bracketId], ["eq", "user_id", formerOwnerId],
     ]);
   }
   assigned = true;
+  assert.equal((await call()).status, 409);
+});
+
+test("commissioner unlink and delete are separate actions scoped to one expected bracket", async () => {
+  const bracketId = "b1000000-0000-4000-8000-000000000001";
+  const expectedOwnerId = "b1000000-0000-4000-8000-000000000002";
+  const calls = [];
+  let isCommissioner = false;
+  let changed = false;
+  const { DELETE } = load("src/app/api/commissioner/payments/route.ts", {
+    "next/server": { NextResponse },
+    "@/lib/commissioner": { isCommissionerUser: () => isCommissioner },
+    "@/lib/supabase-server": {
+      getServerAuthClient: () => ({ auth: { getUser: async () => ({ data: { user: { id: userId } } }) } }),
+      getSupabaseAdmin: () => ({
+        from(table) {
+          calls.push(["from", table]);
+          const chain = {
+            update: (data) => { calls.push(["update", Object.entries(data)]); return chain; },
+            delete: () => { calls.push(["delete"]); return chain; },
+            eq: (...args) => { calls.push(["eq", ...args]); return chain; },
+            is: (...args) => { calls.push(["is", ...args]); return chain; },
+            select: () => chain,
+            maybeSingle: async () => ({ data: changed ? null : { id: bracketId } }),
+          };
+          return chain;
+        },
+      }),
+    },
+  });
+  const unlink = { action: "unlink", bracketId, expectedOwnerId };
+  const call = (pool = "zmm", body = unlink, token = "fixture") =>
+    DELETE(new Request(`https://zmm.example.test/api/commissioner/payments?pool=${pool}`, {
+      method: "DELETE",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: JSON.stringify(body),
+    }));
+
+  assert.equal((await call("zmm", unlink, "")).status, 401);
+  assert.equal((await call()).status, 403);
+  isCommissioner = true;
+  assert.equal((await call("zmm", { bracketId, expectedOwnerId })).status, 400);
+  assert.equal((await call("zmm", { ...unlink, expectedOwnerId: null })).status, 400);
+  assert.equal((await call("zmm", { ...unlink, action: "delete-bracket", expectedOwnerId: undefined })).status, 400);
+  assert.deepEqual(calls, []);
+  for (const [pool, table] of [["zmm", "brackets"], ["z-bowl", "zbowl_entries"]]) {
+    const response = await call(pool);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await response.json(), { unlinked: true });
+    assert.deepEqual(calls.splice(0), [
+      ["from", table], ["update", [["user_id", null]]],
+      ["eq", "id", bracketId], ["eq", "user_id", expectedOwnerId],
+    ]);
+    for (const linkedId of [expectedOwnerId, null]) {
+      const removal = await call(pool, { action: "delete-bracket", bracketId, expectedOwnerId: linkedId });
+      assert.deepEqual(await removal.json(), { deleted: true });
+      assert.deepEqual(calls.splice(0), [
+        ["from", table], ["delete"], ["eq", "id", bracketId],
+        linkedId ? ["eq", "user_id", linkedId] : ["is", "user_id", null],
+      ]);
+    }
+  }
+  changed = true;
   assert.equal((await call()).status, 409);
 });
 
@@ -1305,6 +1453,7 @@ test("commissioner headers retain the sport's Central and Return links and sign 
   const redirects = [];
   const { CommissionerPanel } = load("src/app/commissioner/commissioner-panel.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+    "../zmm/overflow-name": { OverflowName: "overflow-name" },
     "next/image": { default: "image" },
     "next/link": { default: "link" },
     "next/navigation": { useRouter: () => ({ replace: (path) => redirects.push(path), refresh() {} }) },
@@ -1325,6 +1474,117 @@ test("commissioner headers retain the sport's Central and Return links and sign 
   }
   assert.deepEqual(scopes, ["local", "local"]);
   assert.deepEqual(redirects, ["/", "/"]);
+});
+
+test("both commissioner screens suggest matches as you type and still require confirmation", async () => {
+  for (const [game, pool] of [["march-madness", ""], ["bowl-games", "?pool=z-bowl"]]) {
+    const linked = game === "march-madness";
+    const bracket = {
+      id: "legacy", displayName: "Alec", seasonYear: 2025, isUnassigned: !linked, isPrimary: false,
+      accountId: linked ? "old-account" : null, username: linked ? "oldowner" : "unassigned",
+      createdAt: "2025-01-01T00:00:00Z",
+      isPaid: true, amountCents: 1000, paymentMethod: "", note: "",
+    };
+    const account = { id: "matched-account", username: "familyplayer", email };
+    const calls = [];
+    const router = { replace() {}, refresh() {} };
+    const ui = renderWithHooks("src/app/commissioner/commissioner-panel.tsx", {
+      "../zmm/overflow-name": { OverflowName: "overflow-name" },
+      "next/link": { default: "link" },
+      "next/navigation": { useRouter: () => router },
+      "@/lib/supabase": { supabase: { auth: {
+        refreshSession: async () => ({ data: { session: { access_token: "fixture" } } }),
+        getSession: async () => ({ data: { session: { access_token: "fixture" } } }),
+      } } },
+    }, {
+      AbortController,
+      window: { setTimeout(fn) { queueMicrotask(fn); }, clearTimeout() {} },
+      async fetch(url, init) {
+        if (init.method) calls.push([url, init.method, JSON.parse(init.body)]);
+        if (url.includes("/launch")) return Response.json({ ready: false, issues: [] });
+        if (init.method === "POST") return Response.json({ accounts: [account] });
+        if (init.method === "PUT") return Response.json({ username: account.username, email, isPrimary: false });
+        if (init.method === "DELETE") return Response.json(JSON.parse(init.body).action === "unlink"
+          ? { unlinked: true } : { deleted: true });
+        return Response.json({ brackets: [bracket] });
+      },
+    }, "CommissionerPanel");
+    const render = () => nodes(ui.render({ game }));
+    const button = (label) => render().find(({ type, props }) => type === "button" && props.children === label);
+    const edit = (label) => render().find(({ type, props }) => type === "button" && props["aria-label"] === label);
+    const confirmLabel = linked ? "Confirm change" : "Confirm link";
+    const startLookup = async () => {
+      const pencil = edit(`${linked ? "Edit" : "Link"} account for Alec`);
+      assert.equal(pencil.props.children.type, "Pencil");
+      pencil.props.onClick();
+      assert.equal(button(confirmLabel), undefined);
+      render().find(({ type, props }) => type === "input" && props.type === "search" &&
+        props.placeholder.startsWith("Start typing")).props.onChange({ target: { value: "fam" } });
+      render();
+      await ui.runEffects();
+      assert.equal(button(confirmLabel), undefined);
+      const matches = render().find(({ type, props }) => type === "ul" && props["aria-label"] === "Matching accounts");
+      const option = nodes(matches).find(({ type }) => type === "button");
+      assert.match(JSON.stringify(option), /familyplayer.*family@example\.test/);
+      option.props.onClick();
+    };
+    render();
+    await ui.runEffects();
+    await startLookup();
+    const review = render().find(({ type, props }) => type === "p" && props.role === "status");
+    assert.match(JSON.stringify(review), /Alec.*2025.*@.*familyplayer.*family@example\.test/);
+    if (linked) assert.match(JSON.stringify(review), /from.*oldowner/);
+    assert.deepEqual(calls.map(([, method]) => method), ["POST"]);
+    button("Cancel").props.onClick();
+    assert.equal(button(confirmLabel), undefined);
+    assert.deepEqual(calls.map(([, method]) => method), ["POST"]);
+    await startLookup();
+    button(confirmLabel).props.onClick();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(calls, [
+      [`/api/commissioner/payments${pool}`, "POST", { query: "fam" }],
+      [`/api/commissioner/payments${pool}`, "POST", { query: "fam" }],
+      [`/api/commissioner/payments${pool}`, "PUT", { bracketId: bracket.id, accountId: account.id,
+        expectedOwnerId: bracket.accountId, username: account.username, email }],
+    ]);
+    assert.ok(edit("Edit account for Alec"));
+    assert.deepEqual(render().filter(({ type }) => type === "overflow-name")
+      .map(({ props }) => [props.text, props.autoScrollOnMobile]), [
+        ["Alec", true], ["@familyplayer", true], [email, true],
+      ]);
+    const unlink = edit("Unlink account from Alec");
+    assert.equal(unlink.props.children.type, "Unlink");
+    unlink.props.onClick();
+    assert.match(JSON.stringify(render().find(({ type, props }) => type === "p" && props.role === "status")),
+      /Unlink.*familyplayer.*Alec.*payment record/);
+    assert.equal(calls.length, 3);
+    button("Cancel").props.onClick();
+    assert.equal(calls.length, 3);
+    edit("Unlink account from Alec").props.onClick();
+    button("Confirm unlink").props.onClick();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(calls[3], [`/api/commissioner/payments${pool}`, "DELETE",
+      { action: "unlink", bracketId: bracket.id, expectedOwnerId: account.id }]);
+    assert.ok(edit("Link account for Alec"));
+    assert.equal(edit("Unlink account from Alec"), undefined);
+    assert.ok(render().some(({ type, props }) => type === "input" && props.type === "checkbox" && props.checked));
+    const trash = edit("Delete bracket for Alec");
+    assert.equal(trash.props.children.type, "Trash2");
+    trash.props.onClick();
+    assert.match(JSON.stringify(render().find(({ type, props }) => type === "p" && props.role === "status")),
+      /Permanently delete.*Alec.*payment record/);
+    assert.equal(calls.length, 4);
+    button("Cancel").props.onClick();
+    assert.equal(calls.length, 4);
+    assert.ok(edit("Link account for Alec"));
+    edit("Delete bracket for Alec").props.onClick();
+    button("Confirm delete").props.onClick();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(calls[4], [`/api/commissioner/payments${pool}`, "DELETE",
+      { action: "delete-bracket", bracketId: bracket.id, expectedOwnerId: null }]);
+    assert.equal(edit("Delete bracket for Alec"), undefined);
+    assert.equal(edit("Link account for Alec"), undefined);
+  }
 });
 
 test("history links stay under /zmm and retain the selected season", () => {

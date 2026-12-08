@@ -490,6 +490,7 @@
 }
 
 .paymentRow {
+  --payment-control-height: 40px;
   display: grid;
   grid-template-columns:
     minmax(150px, 1.05fr)
@@ -528,6 +529,64 @@
   gap: 3px;
 }
 
+.accountPayment {
+  display: contents;
+}
+
+.accountSlot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 36px);
+  align-items: center;
+  align-self: end;
+  gap: 7px;
+  min-width: 0;
+}
+
+.relinkPanel {
+  grid-column: 2 / 4;
+  order: 1;
+}
+
+.editAccountButton {
+  display: grid;
+  width: 36px;
+  height: var(--payment-control-height);
+  box-sizing: border-box;
+  padding: 0;
+  place-items: center;
+  border: 1px solid #37627b;
+  border-radius: 9px;
+  background: #0a1d2a;
+  color: #d6edfa;
+}
+
+.editAccountButton:not(:disabled) {
+  cursor: pointer;
+}
+
+.editAccountButton:hover,
+.editAccountButton:focus-visible,
+.editAccountButton[aria-expanded="true"] {
+  border-color: #62c9f5;
+  background: #12364a;
+}
+
+.deleteBracketButton,
+.relinkForm .confirmDelete {
+  color: #fda4af;
+  border-color: #8e3851;
+  background: #321623;
+}
+
+.deleteBracketButton:hover,
+.deleteBracketButton:focus-visible,
+.deleteBracketButton[aria-expanded="true"],
+.relinkForm .confirmDelete:hover,
+.relinkForm .confirmDelete:focus-visible {
+  border-color: #fb7185;
+  background: #471c30;
+}
+
 .bracketIdentity > span {
   color: #35b9f3;
   font-size: 9px;
@@ -535,24 +594,22 @@
   letter-spacing: 0.14em;
 }
 
-.bracketIdentity strong,
-.account strong {
-  overflow: hidden;
+.bracketIdentity > strong,
+.account > strong {
+  min-width: 0;
   color: #eff9fd;
   font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .relinkForm,
 .relinkForm label {
   display: grid;
+  min-width: 0;
   gap: 4px;
 }
 
 .relinkForm input,
-.relinkForm button,
-.relinkButton {
+.relinkForm button {
   min-width: 0;
   min-height: 30px;
   width: 100%;
@@ -564,22 +621,60 @@
   font: inherit;
 }
 
-.relinkForm button:not(:disabled),
-.relinkButton:not(:disabled) {
+.relinkForm button:not(:disabled) {
   cursor: pointer;
 }
 
+.relinkReview,
+.relinkError {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.relinkError {
+  color: #fda4af;
+}
+
+.relinkMatches {
+  display: grid;
+  gap: 4px;
+  max-height: 13rem;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.relinkMatches button {
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.relinkMatches button:hover,
+.relinkMatches button:focus-visible {
+  background: #12364a;
+  border-color: #62c9f5;
+}
+
+.relinkMatches button span {
+  white-space: normal;
+}
+
 .bracketIdentity small,
-.account span {
-  overflow: hidden;
+.accountEmail {
+  min-width: 0;
   color: #648494;
   font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .paidToggle {
-  min-height: 40px;
+  height: var(--payment-control-height);
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr);
   align-items: center;
@@ -626,7 +721,8 @@
 
 .field > input,
 .moneyInput {
-  height: 40px;
+  height: var(--payment-control-height);
+  box-sizing: border-box;
   border: 1px solid #1b4357;
   border-radius: 9px;
   color: #e8f6fc;
@@ -669,7 +765,8 @@
 }
 
 .saveButton {
-  min-height: 40px;
+  height: var(--payment-control-height);
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -729,6 +826,18 @@
   .paymentRow {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: end;
+  }
+
+  .accountPayment {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 94px;
+    align-items: end;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .relinkPanel {
+    grid-column: 1 / -1;
   }
 
   .paidToggle,
@@ -855,9 +964,18 @@
     padding: 14px;
   }
 
-  .bracketIdentity strong,
-  .account strong {
-    white-space: normal;
+  .accountPayment {
+    grid-template-columns: minmax(0, 1fr) 78px;
+    gap: 8px;
+  }
+
+  .accountSlot {
+    gap: 4px;
+  }
+
+  .paidToggle {
+    column-gap: 5px;
+    padding-inline: 7px;
   }
 
   .noteField {
