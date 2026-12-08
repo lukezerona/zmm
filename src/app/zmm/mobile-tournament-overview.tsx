@@ -1,5 +1,7 @@
 "use client";
 
+import { GameDayDate } from "./game-day-date";
+
 import { ChevronRight, Radio, RefreshCw, Trophy } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { TournamentModel } from "../bracket/bracket-types";
@@ -23,10 +25,12 @@ function StandingPreviewRow({
   entry,
   currentUserId,
   paymentStatusByBracket,
+  onViewBracket,
 }: {
   entry: LeaderboardEntry;
   currentUserId: string;
   paymentStatusByBracket: ReadonlyMap<string, boolean>;
+  onViewBracket?: (id: string) => void;
 }) {
   const isCurrentUser = entry.ownerUserId === currentUserId;
   const paymentDue =
@@ -41,7 +45,18 @@ function StandingPreviewRow({
       <span className={styles.mobileStandingRank}>{entry.rank}</span>
       <div className={styles.mobileStandingIdentity}>
         <strong className={paymentDue ? styles.paymentDueName : ""}>
-          <OverflowName text={entry.displayName} />
+          {onViewBracket ? (
+            <button
+              type="button"
+              className={styles.leaderboardBracketName}
+              aria-label={`View ${entry.displayName}’s bracket${paymentDue ? ", payment due" : ""}`}
+              onClick={() => onViewBracket(entry.bracketId)}
+            >
+              <OverflowName text={entry.displayName} tabStop={false} />
+            </button>
+          ) : (
+            <OverflowName text={entry.displayName} />
+          )}
         </strong>
         <span>
           <OverflowName
@@ -59,28 +74,31 @@ function StandingPreviewRow({
   );
 }
 
-function GameSection({
-  title,
+function GameDayCards({
   games,
   teamOrder,
   confirmedGameIds,
 }: {
-  title: string;
   games: TournamentGame[];
   teamOrder: Map<string, number>;
   confirmedGameIds: ReadonlySet<string>;
 }) {
   if (games.length === 0) return null;
+  const isCarousel = games.length > 1;
 
   return (
-    <section className={styles.mobileGameSection}>
-      <div className={styles.mobileGameSectionHeading}>
-        <h3>{title}</h3>
-        <span>
-          {games.length} {games.length === 1 ? "game" : "games"}
-        </span>
-      </div>
-      <div className={styles.mobileGameList}>
+    <div className={styles.mobileGameSection}>
+      <p className={styles.mobileGameCount}>
+        {games.length} {games.length === 1 ? "game" : "games"}
+      </p>
+      <div
+        className={isCarousel
+          ? `${styles.mobileGameList} ${styles.mobileGameDayTrack} ${styles.mobilePeekingGameTrack}`
+          : styles.mobileGameList}
+        role={isCarousel ? "region" : undefined}
+        aria-label={isCarousel ? "Game Day carousel" : undefined}
+        tabIndex={isCarousel ? 0 : undefined}
+      >
         {games.map((game) => (
           <MasterGameCard
             key={game.espn_event_id}
@@ -94,7 +112,7 @@ function GameSection({
           />
         ))}
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -111,6 +129,7 @@ export function MobileTournamentOverview({
   liveUpdateStatus,
   refreshing,
   onRefresh,
+  onViewBracket,
   onViewLeaderboard,
 }: {
   model: TournamentModel;
@@ -125,6 +144,7 @@ export function MobileTournamentOverview({
   liveUpdateStatus: LiveUpdateStatus;
   refreshing: boolean;
   onRefresh: () => void;
+  onViewBracket?: (id: string) => void;
   onViewLeaderboard: () => void;
 }) {
   const teamOrder = useMemo(() => buildMasterTeamOrder(model), [model]);
@@ -146,12 +166,9 @@ export function MobileTournamentOverview({
     <div className={styles.mobileTournamentOverview}>
       <section className={styles.mobileGameDay}>
         <div className={styles.mobileOverviewHeading}>
-          <div>
-            <span>GAME DAY</span>
-            <div className={styles.gameDayDateLine}>
-              <h1>{gameDay.label}</h1>
-              {entryCutoff}
-            </div>
+          <div className={styles.gameDayDateLine}>
+            <GameDayDate as="h1" label={gameDay.label} />
+            {entryCutoff}
           </div>
           <button
             type="button"
@@ -197,21 +214,9 @@ export function MobileTournamentOverview({
           </div>
         )}
 
-        <GameSection
-          title="Live now"
-          games={gameDay.live}
-          teamOrder={teamOrder}
-          confirmedGameIds={confirmedGameIds}
-        />
-        <GameSection
-          title="Up next"
-          games={gameDay.upcoming}
-          teamOrder={teamOrder}
-          confirmedGameIds={confirmedGameIds}
-        />
-        <GameSection
-          title="Final"
-          games={gameDay.final}
+        <GameDayCards
+          key={gameDay.label}
+          games={gameDay.games}
           teamOrder={teamOrder}
           confirmedGameIds={confirmedGameIds}
         />
@@ -233,6 +238,7 @@ export function MobileTournamentOverview({
               entry={entry}
               currentUserId={currentUserId}
               paymentStatusByBracket={paymentStatusByBracket}
+              onViewBracket={onViewBracket}
             />
           ))}
           {pinnedUserRow && (
@@ -244,6 +250,7 @@ export function MobileTournamentOverview({
                 entry={pinnedUserRow}
                 currentUserId={currentUserId}
                 paymentStatusByBracket={paymentStatusByBracket}
+                onViewBracket={onViewBracket}
               />
             </>
           )}

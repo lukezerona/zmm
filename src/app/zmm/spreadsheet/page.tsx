@@ -1,6 +1,7 @@
 "use client";
 
 import { ZmmHeaderBrand } from "@/components/game-branding";
+import { GameLoadingScreen } from "@/components/game-loading-screen";
 import { getCommissionerHref, getMarchMadnessHistoryPath, getMarchMadnessSpreadsheetPath, MARCH_MADNESS_PATH, MARCH_MADNESS_PICKS_PATH } from "@/lib/tournament-navigation";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -8,7 +9,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   CloudRain,
   Crown,
-  LoaderCircle,
   Medal,
   Printer,
   RefreshCw,
@@ -119,18 +119,9 @@ function matchupIndex(bracket: DerivedBracket) {
 
 export default function SpreadsheetPage() {
   return (
-    <Suspense fallback={<SpreadsheetLoading />}>
+    <Suspense fallback={<GameLoadingScreen game="march-madness" />}>
       <SpreadsheetRoute />
     </Suspense>
-  );
-}
-
-function SpreadsheetLoading() {
-  return (
-    <main className={styles.loading}>
-      <LoaderCircle className={styles.spinner} size={30} />
-      <span>Opening the family spreadsheet…</span>
-    </main>
   );
 }
 
@@ -752,7 +743,7 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
   }
 
   if (loading) {
-    return <SpreadsheetLoading />;
+    return <GameLoadingScreen game="march-madness" />;
   }
 
   if (error || !profile || !model) {

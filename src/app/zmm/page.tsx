@@ -3,6 +3,7 @@
 import { ZmmHeaderBrand } from "@/components/game-branding";
 import EntryDeadlineCountdown from "@/components/entry-deadline-countdown";
 import { GameLoadingScreen } from "@/components/game-loading-screen";
+import { GameDayDate } from "./game-day-date";
 import { getCommissionerHref, MARCH_MADNESS_PATH, MARCH_MADNESS_PICKS_PATH } from "@/lib/tournament-navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -119,6 +120,7 @@ export default function MarchMadnessPage() {
   const pendingRefreshRef = useRef<RefreshRequest | null>(null);
   const liveRefreshTimerRef = useRef<number | null>(null);
   const desktopGameCarouselRef = useRef<HTMLDivElement | null>(null);
+  const mobileBracketTabRef = useRef<HTMLButtonElement>(null);
   const mountedRef = useRef(true);
   const seasonYearRef = useRef<number | null>(null);
 
@@ -665,6 +667,14 @@ export default function MarchMadnessPage() {
     });
   }
 
+  function openMobileStandingBracket(bracketId: string) {
+    if (preTournamentMode || !brackets.some((bracket) => bracket.id === bracketId)) return;
+
+    setViewedBracketId(bracketId);
+    showMobileTournamentView("bracket");
+    mobileBracketTabRef.current?.focus({ preventScroll: true });
+  }
+
   function scrollDesktopGameCarousel(direction: -1 | 1) {
     const carousel = desktopGameCarouselRef.current;
     if (!carousel) return;
@@ -745,6 +755,7 @@ export default function MarchMadnessPage() {
             <button
               type="button"
               key={view}
+              ref={view === "bracket" ? mobileBracketTabRef : undefined}
               className={
                 mobileTournamentView === view
                   ? styles.mobileTournamentTabActive
@@ -782,12 +793,9 @@ export default function MarchMadnessPage() {
         aria-label={`Games for ${gameDay.label}`}
       >
         <div className={styles.desktopGameDayHeading}>
-          <div>
-            <span>GAME DAY</span>
-            <div className={styles.gameDayDateLine}>
-              <h2>{gameDay.label}</h2>
-              {!isMobileTournamentViewport && entryCutoff}
-            </div>
+          <div className={styles.gameDayDateLine}>
+            <GameDayDate label={gameDay.label} />
+            {!isMobileTournamentViewport && entryCutoff}
           </div>
           <div className={styles.desktopGameDayControls}>
             <span>
@@ -867,6 +875,7 @@ export default function MarchMadnessPage() {
               liveUpdateStatus={liveUpdateStatus}
               refreshing={refreshing}
               onRefresh={() => void requestRefresh("dashboard")}
+              onViewBracket={preTournamentMode ? undefined : openMobileStandingBracket}
               onViewLeaderboard={() =>
                 showMobileTournamentView("leaderboard")
               }
@@ -967,7 +976,7 @@ export default function MarchMadnessPage() {
             seasonYear={model.seasonYear}
             hidePrivatePicks={preTournamentMode}
             selectedBracketId={selectedBracketId}
-            onSelectBracket={setViewedBracketId}
+            onSelectBracket={isMobileTournamentViewport ? openMobileStandingBracket : setViewedBracketId}
             paymentStatusByBracket={paymentStatusByBracket}
           />
           <p className={styles.payoutNote}>

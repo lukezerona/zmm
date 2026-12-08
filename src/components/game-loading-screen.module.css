@@ -5,6 +5,12 @@
   background: #040b11;
 }
 
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+}
+
 .logo {
   display: block;
   width: min(78vw, 360px);

@@ -115,8 +115,7 @@ export function AccountMenu({
           aria-label="Account settings"
         >
           <div className={styles.accountIdentity}>
-            <strong>Account</strong>
-            <span>@{profile.username}</span>
+            <strong>@{profile.username}</strong>
           </div>
 
           {startingScreenPreferenceVisible && <fieldset className={styles.startingScreenOptions}>

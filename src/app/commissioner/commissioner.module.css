@@ -856,6 +856,10 @@
     width: 92px;
   }
 
+  .logoLink .zmmLogo {
+    width: 112px;
+  }
+
   .headerActions a,
   .headerActions button {
     min-height: 36px;

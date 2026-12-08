@@ -643,8 +643,10 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
           <Image
             src={isBowl ? "/zbowl-logo.png" : "/zmm-logo.png"}
             alt={sportName}
+            className={isBowl ? undefined : styles.zmmLogo}
             width={isBowl ? 1712 : 855}
             height={isBowl ? 667 : 483}
+            sizes={isBowl ? undefined : "(max-width: 680px) 112px, 108px"}
             preload
           />
         </Link>

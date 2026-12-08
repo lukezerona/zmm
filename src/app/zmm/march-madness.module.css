@@ -187,7 +187,6 @@
 .accountIdentity {
   display: flex;
   flex-direction: column;
-  gap: 3px;
   padding: 2px 3px 13px;
   border-bottom: 1px solid rgba(57, 137, 180, 0.2);
 }
@@ -195,11 +194,7 @@
 .accountIdentity strong {
   color: #f0f7fb;
   font-size: 15px;
-}
-
-.accountIdentity span {
-  color: #668493;
-  font-size: 11px;
+  overflow-wrap: anywhere;
 }
 
 .startingScreenOptions {
@@ -811,21 +806,25 @@
   border-bottom: 1px solid #153649;
 }
 
-.desktopGameDayHeading > div:first-child {
+.desktopGameDayHeading > .gameDayDateLine {
   min-width: 0;
 }
 
-.desktopGameDayHeading > div > span {
-  color: #35c0ff;
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0.18em;
-}
-
 .desktopGameDayHeading h2 {
-  margin-top: 3px;
+  margin: 0;
   font-size: clamp(18px, 1.7vw, 25px);
   letter-spacing: -0.035em;
+}
+
+@media (min-width: 761px) {
+  .desktopGameDayHeading {
+    padding-block: 8px;
+  }
+
+  .desktopGameDayHeading h2 {
+    font-size: 36px;
+    line-height: 1.1;
+  }
 }
 
 .gameDayDateLine {
@@ -835,8 +834,23 @@
 }
 
 .gameDayDateLine > :is(h1, h2) {
+  display: grid;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.gameDayDateMeasure,
+.gameDayDateText {
+  grid-area: 1 / 1;
+  justify-self: start;
+  align-self: center;
+  inline-size: max-content;
+}
+
+.gameDayDateMeasure {
+  /* Keep an unscaled measurement so fitting does not change the heading's natural size. */
+  visibility: hidden;
 }
 
 .gameDayDateLine > time {
@@ -2222,6 +2236,19 @@
     font-size: 9px;
   }
 
+  .header:has(> :where(.headerBrand[data-game="march-madness"])) {
+    --game-switch-trigger-width: 24px;
+    grid-template-columns: minmax(max-content, 1fr) max-content minmax(max-content, 1fr);
+    column-gap: 3px;
+    padding-inline: 4px;
+  }
+
+  .header:has(> :where(.headerBrand[data-game="march-madness"])) .viewSwitcher {
+    display: inline-grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    white-space: nowrap;
+  }
+
   .headerCommissionerButton {
     display: none;
   }
@@ -2338,6 +2365,7 @@
   .bracketViewerToolbar {
     align-items: stretch;
     flex-direction: column;
+    padding-block-start: 10px;
   }
 
   .bracketViewerToolbar select {
@@ -2584,13 +2612,10 @@
   .mobileGameDay,
   .mobileLeaderboardPreview {
     overflow: hidden;
+    padding: 8px 15px 15px;
     border: 1px solid #173b50;
     border-radius: 17px;
     background: rgba(5, 16, 23, 0.96);
-  }
-
-  .mobileGameDay {
-    padding: 15px;
   }
 
   .mobileOverviewHeading,
@@ -2601,12 +2626,16 @@
     gap: 12px;
   }
 
+  .mobileOverviewHeading {
+    --game-day-control-size: 42px;
+    align-items: flex-start;
+  }
+
   .mobileOverviewHeading > div,
   .mobilePreviewHeading > div {
     min-width: 0;
   }
 
-  .mobileOverviewHeading > div > span,
   .mobilePreviewHeading > div > span {
     color: #31baff;
     font-size: 9px;
@@ -2615,7 +2644,8 @@
   }
 
   .mobileOverviewHeading h1 {
-    margin-top: 4px;
+    min-height: var(--game-day-control-size);
+    margin: 0;
     font-size: clamp(25px, 8vw, 34px);
     line-height: 1.03;
     letter-spacing: -0.045em;
@@ -2628,9 +2658,9 @@
   }
 
   .mobileOverviewHeading > button {
-    width: 42px;
-    height: 42px;
-    flex: 0 0 42px;
+    width: var(--game-day-control-size);
+    height: var(--game-day-control-size);
+    flex: 0 0 var(--game-day-control-size);
     display: grid;
     place-items: center;
     border: 1px solid #245d7a;
@@ -2660,32 +2690,44 @@
   }
 
   .mobileGameSection {
-    margin-top: 16px;
+    margin-top: 6px;
   }
 
-  .mobileGameSectionHeading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 8px;
-  }
-
-  .mobileGameSectionHeading h3 {
-    font-size: 14px;
-    letter-spacing: -0.015em;
-  }
-
-  .mobileGameSectionHeading span {
+  .mobileGameCount {
+    margin: 0 0 8px;
     color: #6c8797;
     font-size: 10px;
     font-weight: 800;
+    text-align: right;
   }
 
   .mobileGameList {
     display: flex;
     flex-direction: column;
     gap: 10px;
+  }
+
+  .mobileGameDayTrack {
+    flex-direction: row;
+    margin-inline: -15px;
+  }
+
+  .mobilePeekingGameTrack {
+    --game-peek-inset: 36px;
+    gap: 10px;
+    padding-inline: var(--game-peek-inset);
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scroll-padding-inline: var(--game-peek-inset);
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .mobilePeekingGameTrack > article {
+    flex: 0 0 100%;
+    min-width: 0;
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
   }
 
   .mobileGameList .gameCard {
@@ -2728,10 +2770,6 @@
 
   .mobileNoGames p {
     margin: 4px 0 0;
-  }
-
-  .mobileLeaderboardPreview {
-    padding: 15px;
   }
 
   .mobilePreviewHeading > svg {
@@ -2856,6 +2894,43 @@
   .leaderboardPane {
     padding: 12px;
     border-radius: 17px;
+  }
+
+  .mobileLeaderboardActive .leaderboardPane:has(.leaderboardLiveControls) {
+    /* Match the visible Family Standings line in the Games preview. */
+    padding-block-start: 15px;
+  }
+
+  .mobileLeaderboardActive .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) {
+    grid-template-columns: minmax(0, 1fr) fit-content(54%);
+  }
+
+  .mobileLeaderboardActive .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) .leaderboardTitle {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    grid-area: 1 / 1;
+    align-self: start;
+  }
+
+  .mobileLeaderboardActive .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) .leaderboardTitle h2 {
+    margin-top: 3px;
+    font-size: clamp(19px, 6.1vw, 28px);
+  }
+
+  .mobileLeaderboardActive .leaderboardInlineToolbar .leaderboardLiveControls {
+    grid-area: 1 / 2;
+    align-self: start;
+    justify-self: end;
+    min-width: 0;
+  }
+
+  .mobileLeaderboardActive .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) .leaderboardActions {
+    grid-area: 2 / 2;
+  }
+
+  .mobileLeaderboardActive .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) .paymentLegend {
+    grid-area: 2 / 1;
   }
 
   .leaderboardTableViewport {
@@ -3197,6 +3272,17 @@
 
 }
 
+@media (max-width: 350px) {
+  .header:has(> :where(.headerBrand[data-game="march-madness"])) {
+    --zmm-mobile-logo-width: 86px;
+  }
+
+  .mobileLeaderboardActive .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) .leaderboardTitle > span {
+    font-size: 9px;
+    letter-spacing: 0.09em;
+  }
+}
+
 @media (max-width: 300px) {
   .page,
   .header {
@@ -3212,6 +3298,33 @@
 }
 
 @media (max-width: 480px) {
+  .desktopGameDayHeading {
+    gap: 10px;
+    padding-inline: 12px;
+  }
+
+  .desktopGameDayControls:has(button) {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    gap: 4px;
+  }
+
+  .desktopGameDayControls:has(button) > span {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 10px;
+    text-align: center;
+  }
+
+  .gameDayDateLine {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .gameDayDateLine > time {
+    max-width: 100%;
+  }
+
   .hero,
   .lobbyHero,
   .summaryGrid,

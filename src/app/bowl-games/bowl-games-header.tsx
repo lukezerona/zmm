@@ -39,7 +39,7 @@ export function BowlGamesHeader({ username, view, picksOpen, isCommissioner, all
     return (
       <header className={zmm.header}>
         <GameHeaderBrand activeGame="bowl-games" className={zmm.headerBrand} />
-        <TournamentViewSwitcher activeView={view === "spreadsheet" ? "spreadsheet" : "brackets"}
+        <TournamentViewSwitcher game="bowl-games" activeView={view === "spreadsheet" ? "spreadsheet" : "brackets"}
           bracketsHref={bracketsHref} spreadsheetHref={spreadsheetHref} spreadsheetAvailable={spreadsheetAvailable} />
         <div className={zmm.headerUserActions}>
           {isCommissioner && <Link className={zmm.headerCommissionerButton} href={getCommissionerHref(returnTo)}>

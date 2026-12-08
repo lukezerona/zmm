@@ -287,6 +287,17 @@
     min-width: 0;
   }
 }
+
+@media (max-width: 760px) {
+  .gameDay .peekingGameDayTrack {
+    grid-auto-columns: 100%;
+  }
+
+  .gameDay .peekingGameDayTrack > article {
+    flex-basis: 100%;
+  }
+}
+
 .overviewPanels { display: grid; gap: 14px; min-width: 0; }
 .overviewContent .centralLayout {
   --tournament-header-height: 76px;

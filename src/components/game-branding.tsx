@@ -11,7 +11,7 @@ import styles from "./game-branding.module.css";
 const headerLogos = {
   "march-madness": {
     src: "/zmm-logo.png", alt: "Zerona March Madness", width: 855, height: 483,
-    sizes: "(max-width: 760px) 62px, 108px",
+    sizes: "(max-width: 760px) 96px, 108px",
   },
   "bowl-games": {
     src: "/zbowl-logo.png", alt: "Zerona Bowl Games", width: 1712, height: 667,
@@ -60,7 +60,7 @@ export function GameHeaderBrand({
   const { alt, ...image } = headerLogos[activeGame];
 
   return (
-    <div className={[styles.brand, className].filter(Boolean).join(" ")}>
+    <div className={[styles.brand, className].filter(Boolean).join(" ")} data-game={activeGame}>
       <Link
         href={isBowl ? BOWL_GAMES_PATH : MARCH_MADNESS_PATH}
         aria-label={`${alt} home`}
