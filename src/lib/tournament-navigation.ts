@@ -1,4 +1,5 @@
 export const MARCH_MADNESS_PATH = "/zmm";
+export const MARCH_MADNESS_PICKS_PATH = "/march-madness-selection";
 export const BOWL_GAMES_PATH = "/z-bowl";
 export const BOWL_PICKS_PATH = "/bowl-game-selection";
 export const BOWL_HISTORY_PATH = "/z-bowl/history";
@@ -46,11 +47,13 @@ const brackets: ReturnDestination = {
 };
 
 const bowlBrackets: ReturnDestination = { href: BOWL_GAMES_PATH, label: "Brackets", game: "bowl-games" };
+const zmmPicks: ReturnDestination = { href: MARCH_MADNESS_PICKS_PATH, label: "Create bracket" };
 
 const commissionerDestinations = new Map<string, ReturnDestination>([
   [MARCH_MADNESS_PATH, brackets],
   [MARCH_MADNESS_SPREADSHEET_PATH, { href: MARCH_MADNESS_SPREADSHEET_PATH, label: "Spreadsheet" }],
-  ["/bracket", { href: "/bracket", label: "Create bracket" }],
+  [MARCH_MADNESS_PICKS_PATH, zmmPicks],
+  ["/bracket", zmmPicks],
   [MARCH_MADNESS_HISTORY_PATH, { href: MARCH_MADNESS_HISTORY_PATH, label: "History" }],
   [BOWL_GAMES_PATH, bowlBrackets],
   [BOWL_PICKS_PATH, { href: BOWL_PICKS_PATH, label: "Create bracket", game: "bowl-games" }],

@@ -3,7 +3,7 @@
 import { ZmmHeaderBrand } from "@/components/game-branding";
 import EntryDeadlineCountdown from "@/components/entry-deadline-countdown";
 import { GameLoadingScreen } from "@/components/game-loading-screen";
-import { getCommissionerHref, MARCH_MADNESS_HISTORY_PATH, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
+import { getCommissionerHref, MARCH_MADNESS_HISTORY_PATH, MARCH_MADNESS_PATH, MARCH_MADNESS_PICKS_PATH } from "@/lib/tournament-navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -880,7 +880,7 @@ export default function MarchMadnessPage() {
         </div>
         <div className={styles.heroActions}>
           {preTournamentMode && (
-            <Link className={styles.historyAction} href="/bracket">
+            <Link className={styles.historyAction} href={MARCH_MADNESS_PICKS_PATH}>
               <ArrowLeft size={17} aria-hidden="true" />
               Back to create bracket
             </Link>
@@ -986,7 +986,7 @@ export default function MarchMadnessPage() {
         )}
         <div className={styles.bracketPane} id="brackets">
           {preTournamentMode && (
-            <Link className={styles.mobileBracketCreateLink} href="/bracket">
+            <Link className={styles.mobileBracketCreateLink} href={MARCH_MADNESS_PICKS_PATH}>
               <ArrowLeft size={16} aria-hidden="true" />
               Back to create bracket
             </Link>

@@ -2,7 +2,7 @@
 
 import { ZmmHeaderBrand } from "@/components/game-branding";
 import { formatEntryCountdown } from "@/lib/entry-countdown";
-import { getCommissionerHref, MARCH_MADNESS_HISTORY_PATH, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
+import { getCommissionerHref, MARCH_MADNESS_HISTORY_PATH, MARCH_MADNESS_PATH, MARCH_MADNESS_PICKS_PATH } from "@/lib/tournament-navigation";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -738,7 +738,7 @@ export default function BracketPage() {
     }
 
     allowUnsavedExitRef.current = true;
-    router.push(getCommissionerHref("/bracket"));
+    router.push(getCommissionerHref(MARCH_MADNESS_PICKS_PATH));
   }
 
   function canLeaveBracket() {

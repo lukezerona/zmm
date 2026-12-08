@@ -234,7 +234,7 @@ function renderReminderEmail(input: {
 }): EmailContent {
   const copy = contentForStage(input.stage);
   const appUrl = env("ZMM_APP_URL") || DEFAULT_APP_URL;
-  const bracketUrl = `${appUrl.replace(/\/$/, "")}/bracket`;
+  const bracketUrl = `${appUrl.replace(/\/$/, "")}/march-madness-selection`;
   const logoUrl = env("ZMM_LOGO_URL") || DEFAULT_LOGO_URL;
   const deadlineText = formatDeadline(input.deadline);
   const bracketLines = input.brackets.map((bracket) => {

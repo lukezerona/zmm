@@ -1,7 +1,7 @@
 "use client";
 
 import { ZmmHeaderBrand } from "@/components/game-branding";
-import { getCommissionerHref, getMarchMadnessHistoryPath, getMarchMadnessSpreadsheetPath, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
+import { getCommissionerHref, getMarchMadnessHistoryPath, getMarchMadnessSpreadsheetPath, MARCH_MADNESS_PATH, MARCH_MADNESS_PICKS_PATH } from "@/lib/tournament-navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -440,7 +440,7 @@ export default function HistoryPage() {
             </label>
           )}
           {createBracketAvailable && (
-            <Link className={styles.historyAction} href="/bracket">
+            <Link className={styles.historyAction} href={MARCH_MADNESS_PICKS_PATH}>
               <ArrowLeft size={17} aria-hidden="true" />
               Back to create bracket
             </Link>

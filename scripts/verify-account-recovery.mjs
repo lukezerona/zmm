@@ -342,7 +342,7 @@ test("invite setup with a regular email still creates a username and can sign in
     "@/lib/auth-navigation": { RETURN_TO_SIGN_IN_SESSION_KEY: "fixture" },
     "@/lib/tournament-lifecycle": {
       getTournamentLifecycle: async () => ({ phase: "picks_open" }),
-      tournamentDestination: ({ phase }) => phase === "picks_open" ? "/bracket" : "/zmm",
+      tournamentDestination: ({ phase }) => phase === "picks_open" ? "/march-madness-selection" : "/zmm",
     },
     "@/lib/supabase": { supabase: {
       auth: {
@@ -369,7 +369,7 @@ test("invite setup with a regular email still creates a username and can sign in
   assert.deepEqual({ ...profile }, { user_id: userId, username: "familyplayer" });
   const continueButton = nodes(ui.render()).find((node) => node.props.children === "Continue to March Madness");
   await continueButton.props.onClick();
-  assert.deepEqual(redirects, ["/bracket"]);
+  assert.deepEqual(redirects, ["/march-madness-selection"]);
   const { POST } = load("src/app/api/auth/login/route.ts", {
     "next/server": { NextResponse: Response },
     "@/lib/supabase-server": {
@@ -413,7 +413,7 @@ test("an account with a regular email can create a primary bracket and an extra 
       } };
     },
   };
-  const ui = renderWithHooks("src/app/bracket/page.tsx", {
+  const ui = renderWithHooks("src/app/bracket/picks-page.tsx", {
     ...navigation,
     "@/lib/supabase": { supabase },
     "@/lib/commissioner": { isCommissionerUser: () => false },
@@ -450,26 +450,28 @@ test("March Madness uses /zmm while open entries and saved spreadsheet preferenc
     "./tournament-navigation": tournamentNavigation,
   }, { window: { localStorage: { getItem: () => startingScreen } } });
   const { tournamentDestination } = load("src/lib/tournament-lifecycle.ts", {
+    "./tournament-navigation": tournamentNavigation,
     "./tournament-preference": preference,
   });
-  assert.equal(tournamentDestination({ phase: "picks_open" }), "/bracket");
+  assert.equal(tournamentDestination({ phase: "picks_open" }), "/march-madness-selection");
   assert.equal(tournamentDestination({ phase: "final" }), "/zmm");
   startingScreen = "spreadsheet";
   assert.equal(tournamentDestination({ phase: "live" }), "/zmm/spreadsheet");
-  assert.equal(tournamentDestination({ phase: "picks_open" }), "/bracket");
+  assert.equal(tournamentDestination({ phase: "picks_open" }), "/march-madness-selection");
 });
 
 test("commissioner links return to /zmm or the exact selected archive year and reject external destinations", () => {
   const { resolveCommissionerReturnDestination: back, getCommissionerHref } = tournamentNavigation;
   assert.equal(back(null).href, "/zmm");
   assert.equal(back("/zmm").href, "/zmm");
-  assert.equal(back("/bracket").href, "/bracket");
+  assert.equal(back("/bracket").href, "/march-madness-selection");
+  assert.equal(back("/march-madness-selection").href, "/march-madness-selection");
   assert.equal(back("/zmm/history?season=2025").href, "/zmm/history?season=2025");
   assert.equal(back("/zmm/spreadsheet?season=2024").href, "/zmm/spreadsheet?season=2024");
   assert.equal(back("/zmm/history?season=oops").href, "/zmm/history");
   assert.equal(back("//example.invalid/zmm").href, "/zmm");
   assert.equal(getCommissionerHref(), "/zmm/commissioner");
-  assert.equal(getCommissionerHref("/bracket"), "/zmm/commissioner?returnTo=%2Fbracket");
+  assert.equal(getCommissionerHref("/bracket"), "/zmm/commissioner?returnTo=%2Fmarch-madness-selection");
   assert.equal(getCommissionerHref("/zmm/history?season=2025"), "/zmm/commissioner?returnTo=%2Fzmm%2Fhistory%3Fseason%3D2025");
 });
 
@@ -528,7 +530,7 @@ test("the Games arrow is separate from the guarded Tournament Central logo link"
 });
 
 test("the game switch renders inside the header across March Madness views", () => {
-  for (const file of ["zmm/page.tsx", "zmm/history/page.tsx", "bracket/page.tsx", "zmm/spreadsheet/page.tsx"]) {
+  for (const file of ["zmm/page.tsx", "zmm/history/page.tsx", "bracket/picks-page.tsx", "zmm/spreadsheet/page.tsx"]) {
     const source = fs.readFileSync(new URL("../src/app/" + file, import.meta.url), "utf8");
     const header = source.match(/<header\b[\s\S]*?<\/header>/)?.[0];
     assert.match(header ?? "", /<ZmmHeaderBrand\b/, file);

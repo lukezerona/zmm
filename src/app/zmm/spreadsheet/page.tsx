@@ -1,7 +1,7 @@
 "use client";
 
 import { ZmmHeaderBrand } from "@/components/game-branding";
-import { getCommissionerHref, getMarchMadnessHistoryPath, getMarchMadnessSpreadsheetPath, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
+import { getCommissionerHref, getMarchMadnessHistoryPath, getMarchMadnessSpreadsheetPath, MARCH_MADNESS_PATH, MARCH_MADNESS_PICKS_PATH } from "@/lib/tournament-navigation";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -285,7 +285,7 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
       }
 
       if (lifecycle.phase === "picks_open") {
-        router.replace("/bracket");
+        router.replace(MARCH_MADNESS_PICKS_PATH);
         return true;
       }
 
@@ -432,7 +432,7 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
       }
 
       if (lifecycle.phase === "picks_open") {
-        router.replace("/bracket");
+        router.replace(MARCH_MADNESS_PICKS_PATH);
         return true;
       }
 

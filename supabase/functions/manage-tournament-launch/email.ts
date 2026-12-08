@@ -101,7 +101,7 @@ export function renderCommissionerReadyEmail(
 ): EmailContent {
   const deadline = formatDeadline(summary.entryDeadline);
   const reviewUrl =
-    `${config.app_url.replace(/\/$/, "")}/commissioner?returnTo=/bracket#tournament-launch`;
+    `${config.app_url.replace(/\/$/, "")}/zmm/commissioner?returnTo=/march-madness-selection#tournament-launch`;
   const regionRows = summary.regions.map((region) =>
     `<tr><td style="padding:8px 11px;border-bottom:1px solid #173b50;color:#c9dbe4;text-transform:capitalize;">${escapeHtml(region.region)}</td><td style="padding:8px 11px;border-bottom:1px solid #173b50;color:#ffffff;text-align:right;">${region.games} games</td></tr>`
   ).join("");
@@ -207,7 +207,7 @@ export function renderFamilyLaunchEmail(
     config.commissioner_name,
     `Venmo: ${config.venmo_handle}`,
     "",
-    `Make your picks: ${appUrl}/bracket`,
+    `Make your picks: ${appUrl}/march-madness-selection`,
   ].join("\n");
   const body = `
     <p style="margin:0 0 16px;color:#f7fbfd;font-size:18px;line-height:1.6;">Hello everyone!</p>
@@ -240,7 +240,7 @@ export function renderFamilyLaunchEmail(
       body,
       appUrl,
       actionLabel: "Make your picks",
-      actionUrl: `${appUrl}/bracket`,
+      actionUrl: `${appUrl}/march-madness-selection`,
     }),
   };
 }

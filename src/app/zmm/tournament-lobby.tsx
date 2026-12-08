@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { MARCH_MADNESS_HISTORY_PATH } from "@/lib/tournament-navigation";
+import { MARCH_MADNESS_HISTORY_PATH, MARCH_MADNESS_PICKS_PATH } from "@/lib/tournament-navigation";
 import {
   CheckCircle2,
   Clock3,
@@ -95,7 +95,7 @@ export function TournamentLobby({
         </div>
         <div className={styles.lobbyActions}>
           {entriesOpen && (
-            <Link className={styles.primaryLobbyAction} href="/bracket">
+            <Link className={styles.primaryLobbyAction} href={MARCH_MADNESS_PICKS_PATH}>
               <PencilLine size={18} aria-hidden="true" />
               Create or edit brackets
             </Link>
