@@ -23,23 +23,28 @@ function Rank({ rank }: { rank: Row["rank"] }) {
   );
 }
 
-function EntryIdentity({ row, active, locked, onSelect, showPaymentStatus }: {
+function EntryIdentity({ row, active, locked, onSelect, showPaymentStatus, viewerUsername }: {
   row: Row; active: boolean; locked: boolean; onSelect: (id: string) => void; showPaymentStatus: boolean;
+  viewerUsername?: string;
 }) {
   const paymentDue = showPaymentStatus && row.paymentDue;
   const paymentClass = paymentDue ? zmm.paymentDueName : "";
+  const username = row.username || (row.isMine ? viewerUsername : undefined);
   return (
-    <strong className={!locked ? paymentClass : undefined}>
-      {locked ? (
-        <button className={`${styles.entryName} ${paymentClass}`} type="button"
-          aria-label={`View ${row.displayName}’s bracket${paymentDue ? ", payment due" : ""}`}
-          aria-pressed={active} onClick={() => onSelect(row.id)}>
-          <OverflowName text={row.displayName} />
-        </button>
-      ) : <OverflowName text={row.displayName} />}
-      {!locked && paymentDue && <span className={styles.paymentStatusText}>Payment due</span>}
-      {row.isMine && <span className={zmm.youBadge}>You</span>}
-    </strong>
+    <>
+      <strong className={!locked ? paymentClass : undefined}>
+        {locked ? (
+          <button className={`${styles.entryName} ${paymentClass}`} type="button"
+            aria-label={`View ${row.displayName}’s bracket${paymentDue ? ", payment due" : ""}`}
+            aria-pressed={active} onClick={() => onSelect(row.id)}>
+            <OverflowName text={row.displayName} tabStop={false} />
+          </button>
+        ) : <OverflowName text={row.displayName} />}
+        {!locked && paymentDue && <span className={styles.paymentStatusText}>Payment due</span>}
+        {row.isMine && <span className={zmm.youBadge}>You</span>}
+      </strong>
+      {username && <span className={zmm.username}><OverflowName text={`@${username}`} /></span>}
+    </>
   );
 }
 
@@ -71,7 +76,7 @@ function formatPrize(row: Row) {
 
 export function BowlGamesLeaderboard({
   headingLabel, seasonYear, rows, selected, locked, onSelect, hidden, onHide, onRefresh, refreshing, refreshFailed, updatedAt,
-  showPaymentStatus,
+  showPaymentStatus, viewerUsername,
 }: {
   headingLabel: string;
   seasonYear: number;
@@ -86,6 +91,7 @@ export function BowlGamesLeaderboard({
   refreshFailed: boolean;
   updatedAt: Date;
   showPaymentStatus: boolean;
+  viewerUsername?: string;
 }) {
   const mobile = useMobileTournamentViewport();
   const hasPaymentDue = showPaymentStatus && rows.some((row) => row.paymentDue);
@@ -160,7 +166,7 @@ export function BowlGamesLeaderboard({
                   className={`${zmm.leaderboardEntry} ${row.isMine ? zmm.currentPlayerEntry : ""}`}>
                   <div className={zmm.leaderboardEntryHeading}>
                     <Rank rank={row.rank} />
-                    <div className={zmm.playerIdentity}><EntryIdentity {...{ row, active, locked, onSelect, showPaymentStatus }} /></div>
+                    <div className={zmm.playerIdentity}><EntryIdentity {...{ row, active, locked, onSelect, showPaymentStatus, viewerUsername }} /></div>
                     <div className={zmm.pointsSummary}><span>Points</span><strong>{row.points}</strong></div>
                   </div>
                   <div className={zmm.compactChampion}>
@@ -194,7 +200,7 @@ export function BowlGamesLeaderboard({
                   return (
                     <tr key={row.id} className={row.isMine ? zmm.currentPlayerRow : undefined} data-active={active || undefined}>
                       <td><Rank rank={row.rank} /></td>
-                      <td className={zmm.playerTableIdentity}><EntryIdentity {...{ row, active, locked, onSelect, showPaymentStatus }} /></td>
+                      <td className={zmm.playerTableIdentity}><EntryIdentity {...{ row, active, locked, onSelect, showPaymentStatus, viewerUsername }} /></td>
                       <td className={zmm.tablePoints}>{row.points}</td>
                       <td>{row.maxPoints}</td>
                       <td><div className={zmm.tableChampionCell}><ChampionPick row={row} locked={locked} /></div></td>

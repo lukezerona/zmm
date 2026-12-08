@@ -334,7 +334,7 @@ test("before lock all entries tie for first and split the provisional pot with t
   assert.ok(rows.every((row) => row.champion === null && row.tiebreaker === null && row.tiebreakDistance === null));
 });
 
-test("pre-lock leaderboard shows Max Points and provisional prizes on desktop, mobile, and print", () => {
+test("leaderboard shows provisional prizes and only available usernames on desktop and mobile", () => {
   const source = readFileSync(new URL("../src/app/bowl-games/bowl-games-leaderboard.tsx", import.meta.url), "utf8");
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
@@ -344,7 +344,7 @@ test("pre-lock leaderboard shows Max Points and provisional prizes on desktop, m
   let mobile = false;
   const PrintableLeaderboard = "printable-leaderboard";
   runInNewContext(outputText, { exports, require: (path) => {
-    if (path === "react/jsx-runtime") return { jsx, jsxs: jsx };
+    if (path === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
     if (path === "react") return { useMemo: (fn) => fn() };
     if (path === "@/lib/zbowl") return rules;
     if (path.endsWith("/overflow-name")) return { OverflowName: ({ text }) => text };
@@ -352,9 +352,13 @@ test("pre-lock leaderboard shows Max Points and provisional prizes on desktop, m
     if (path.endsWith("/use-mobile-tournament-viewport")) return { useMobileTournamentViewport: () => mobile };
     return { default: {} };
   } });
-  const rows = rules.buildZBowlLeaderboard(games, { locked: false, entries: [
-    { id: "first", display_name: "Family", is_mine: false, picks: { [final.game_key]: "333" }, tiebreaker_total: 48 },
-    { id: "second", display_name: "Friends", is_mine: false, picks: {}, tiebreaker_total: null },
+  const entries = [
+    { id: "first", display_name: "Family", username: null, is_mine: true, picks: { [final.game_key]: "333" }, tiebreaker_total: 48 },
+    { id: "second", display_name: "Friends", username: null, is_mine: false, picks: {}, tiebreaker_total: null },
+  ];
+  const rows = rules.buildZBowlLeaderboard(games, { locked: false, entries });
+  const archiveRows = rules.buildZBowlLeaderboard(games, { locked: true, entries: [
+    { ...entries[0], username: "luke" }, entries[1],
   ] });
   function* nodes(node) {
     if (Array.isArray(node)) for (const child of node) yield* nodes(child);
@@ -365,7 +369,7 @@ test("pre-lock leaderboard shows Max Points and provisional prizes on desktop, m
   }
   for (const phone of [false, true]) {
     mobile = phone;
-    const view = Array.from(nodes(exports.BowlGamesLeaderboard({ rows, locked: false, seasonYear: 2025 })));
+    const view = Array.from(nodes(exports.BowlGamesLeaderboard({ rows, locked: false, seasonYear: 2025, viewerUsername: "luke" })));
     assert.ok(view.some(({ type }) => type === (phone ? "ol" : "table")));
     assert.ok(view.some(({ props }) => props["aria-label"] === "Place 1"));
     assert.ok(view.some(({ type, props }) => type === (phone ? "dd" : "td") && props.children === 34));
@@ -376,6 +380,13 @@ test("pre-lock leaderboard shows Max Points and provisional prizes on desktop, m
     assert.equal(print.rows[0].possiblePointsRemaining, 34);
     assert.equal(print.rows[0].rank, 1);
     assert.equal(print.rows[0].prize, 9);
+    const handles = (tree) => tree.flatMap(({ type, props }) =>
+      type === "span" && props.children?.props?.text?.startsWith("@") ? [props.children.props.text] : []);
+    assert.deepEqual(handles(view), ["@luke"], "before lock the owner sees only their own handle");
+    const archive = Array.from(nodes(exports.BowlGamesLeaderboard({
+      rows: archiveRows, locked: true, seasonYear: 2025, viewerUsername: "different-viewer",
+    })));
+    assert.deepEqual(handles(archive), ["@luke"], "history shows a linked account handle and skips unassigned entries");
   }
 });
 

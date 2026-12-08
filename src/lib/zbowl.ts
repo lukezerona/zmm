@@ -228,7 +228,8 @@ export function buildZBowlLeaderboard(games: readonly ZBowlGame[], standings: ZB
     const championStatus = champion && final ? final.status === "final" && final.winner_team_id === champion.id
       ? "won" : possible.get(final.game_key)?.has(champion.id) === false ? "eliminated" : undefined : undefined;
     return {
-      id: entry.id, displayName: entry.display_name, isMine: entry.is_mine, paymentDue: entry.is_paid === false, index,
+      id: entry.id, displayName: entry.display_name, username: entry.username ?? null,
+      isMine: entry.is_mine, paymentDue: entry.is_paid === false, index,
       points, maxPoints: standings.locked ? points + remaining : preLockMaxPoints, champion, championStatus, correctPicks,
       completedGames: standings.locked ? completed.length : 0,
       tiebreaker: standings.locked ? entry.tiebreaker_total : null,

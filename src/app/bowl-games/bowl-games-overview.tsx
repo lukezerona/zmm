@@ -463,6 +463,7 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
             </div>
             <BowlGamesLeaderboard headingLabel={view === "history" ? `FINAL ${season.season_year} RESULTS` : "FAMILY STANDINGS"}
               seasonYear={season.season_year} rows={rows} selected={selectedId} locked={standings.locked} onSelect={setSelected}
+              viewerUsername={username}
               hidden={standingsHidden} onHide={() => updateStandingsHidden(true)} onRefresh={view === "central" ? refreshStandings : undefined}
               showPaymentStatus={view === "central"} refreshing={refreshing} refreshFailed={refreshFailed} updatedAt={active.updatedAt} />
           </div>
