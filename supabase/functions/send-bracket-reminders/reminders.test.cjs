@@ -145,10 +145,24 @@ test("the branded preview renders without a delivery attempt", async () => {
   const h = createHarness();
   const preview = await h.run(early24HourTime, { mode: "preview", stage: "not-started" });
   assert.equal(preview.subject, "Still time to start your ZMM bracket");
-  assert.match(preview.htmlContent, /\/zmm-logo\.png/);
-  assert.match(preview.htmlContent, /href="https:\/\/zeronagames\.vercel\.app\/march-madness-selection"/);
   assert.match(preview.textContent, /Thursday, March 19 at 12:00 PM EDT/);
   assert.doesNotMatch(preview.htmlContent, /Finish your brackets|Morgan|of 63 picks/);
+  assert.equal(h.deliveries.length, 0);
+  assert.equal(h.messages.length, 0);
+});
+
+test("every ZMM reminder preview uses the production picks and logo links", async () => {
+  const h = createHarness();
+  const origin = "https://zeronagames.vercel.app";
+  const picks = origin + "/march-madness-selection";
+  const logo = origin + "/zmm-logo.png";
+  for (const stage of ["early", "tomorrow", "not-started", "final"]) {
+    const preview = await h.run(early24HourTime, { mode: "preview", stage });
+    const urls = [...preview.htmlContent.matchAll(/\b(?:href|src)="([^"]+)"/g)]
+      .map(([, url]) => url);
+    assert.deepEqual(urls, [logo, picks], stage);
+    assert.deepEqual(preview.textContent.match(/https:\/\/\S+/g), [picks], stage);
+  }
   assert.equal(h.deliveries.length, 0);
   assert.equal(h.messages.length, 0);
 });

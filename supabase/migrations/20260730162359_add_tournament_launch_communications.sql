@@ -4,7 +4,7 @@ create table public.tournament_communications_config (
   commissioner_name text not null,
   commissioner_phone text,
   venmo_handle text not null default '@Luke-Zerona',
-  app_url text not null default 'https://zmm-eta.vercel.app',
+  app_url text not null default 'https://zeronagames.vercel.app',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint tournament_communications_config_source_check
