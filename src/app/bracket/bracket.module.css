@@ -298,6 +298,13 @@
   background: rgba(6, 18, 26, 0.9);
 }
 
+.progressCopy > .autosaveStatus {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
 .progressCopy > span {
   display: block;
   margin-bottom: 8px;

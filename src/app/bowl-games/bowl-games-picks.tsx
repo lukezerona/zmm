@@ -2,7 +2,8 @@
 
 import { CalendarClock, Check, ChevronDown, Copy, LoaderCircle, LockKeyhole, MapPin, Pencil, Plus, Printer, Save, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { usePickAutosave, usePickEdits } from "@/lib/use-pick-autosave";
 import { flushSync } from "react-dom";
 import { GameLoadingScreen } from "@/components/game-loading-screen";
 import { isCommissionerUser } from "@/lib/commissioner";
@@ -83,6 +84,7 @@ function BowlMatchup({ matchup, locked, onPick, showMissing }: {
 
 export default function BowlGamesPage() {
   const router = useRouter();
+  const leaving = useRef(false);
   const [username, setUsername] = useState("");
   const [isCommissioner, setIsCommissioner] = useState(false);
   const [schedule, setSchedule] = useState<Schedule | null>(null);
@@ -93,6 +95,7 @@ export default function BowlGamesPage() {
   const [loadState, setLoadState] = useState<"loading" | "ready" | "empty" | "error">("loading");
   const [saving, setSaving] = useState(false);
   const [saveSucceeded, setSaveSucceeded] = useState(false);
+  const edits = usePickEdits();
   const [familyBusy, setFamilyBusy] = useState(false);
   const [deletingEntry, setDeletingEntry] = useState(false);
   const [familyAction, setFamilyAction] = useState<"rename" | "add" | null>(null);
@@ -167,8 +170,9 @@ export default function BowlGamesPage() {
 
   const locked = !schedule || isZBowlLocked(schedule.season, now);
   const cutoffReached = schedule !== null && locked;
-  const dirty = !cutoffReached && draft !== baseline;
-  const busy = saving || familyBusy || deletingEntry;
+  const dirty = draft !== baseline;
+  const editingBusy = familyBusy || deletingEntry;
+  const busy = saving || editingBusy;
   const selectedEntryIndex = entries.findIndex((entry) => entry.id === draft?.id);
   const canDeleteEntry = selectedEntryIndex > 0;
   useEffect(() => {
@@ -178,11 +182,15 @@ export default function BowlGamesPage() {
   }, [cutoffReached, router]);
 
   useEffect(() => {
-    if (!dirty) return;
-    function warn(event: BeforeUnloadEvent) { event.preventDefault(); }
+    if (!dirty || cutoffReached) return;
+    function warn(event: BeforeUnloadEvent) {
+      if (leaving.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    }
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [dirty, cutoffReached]);
 
   const derived = useMemo(() => deriveZBowlBoard(schedule?.games ?? [], draft?.picks ?? {}), [schedule, draft?.picks]);
   const missing = useMemo(() => getZBowlMissingPicks(derived.board, draft?.tiebreak ?? ""), [derived.board, draft?.tiebreak]);
@@ -194,9 +202,22 @@ export default function BowlGamesPage() {
   const selected = Object.keys(derived.picks).length;
   const finishedCount = schedule?.games.filter((game) => game.status === "final").length ?? 0;
   const playoffPoints = zbowlMaxPoints(schedule?.games.filter((game) => game.round_number > 0) ?? []);
+  const autosave = usePickAutosave({
+    enabled: Boolean(supabase && schedule && draft && !locked && !busy && !familyAction && dirty &&
+      (draft.id || selected > 0 || isZBowlTiebreakValid(draft.tiebreak))),
+    revision: edits.revision,
+    deadline: schedule?.season.entries_lock_at ?? null,
+    save,
+  });
 
   function allowLeaving() {
     return !busy && (!dirty || window.confirm("This bracket has unsaved changes. Leave and discard them?"));
+  }
+
+  function allowLeavingPage() {
+    if (!allowLeaving()) return false;
+    leaving.current = true;
+    return true;
   }
 
   function switchEntry(id: string) {
@@ -234,6 +255,7 @@ export default function BowlGamesPage() {
       return;
     }
     if (familyAction === "rename" && !draft.id) {
+      edits.markEdited();
       setDraft({ ...draft, name: displayName });
       setSaveSucceeded(false);
       setFamilyAction(null);
@@ -244,7 +266,7 @@ export default function BowlGamesPage() {
       setMessage({ error: true, text: "Enter a nonnegative whole-number tiebreaker before copying." });
       return;
     }
-    if (familyAction === "add" && !copy && !allowLeaving()) return;
+    if (familyAction === "add" && !allowLeaving()) return;
     setFamilyBusy(true);
     setMessage(null);
     try {
@@ -319,14 +341,16 @@ export default function BowlGamesPage() {
   }
 
   function pick(gameKey: string, teamId: string) {
-    if (!schedule || locked || busy) return;
+    if (!schedule || locked || editingBusy) return;
+    edits.markEdited();
     setDraft((old) => old && ({ ...old, picks: changeZBowlPick(schedule.games, old.picks, gameKey, teamId) }));
     setSaveSucceeded(false);
     setMessage(null);
   }
 
   function changeTiebreaker(tiebreak: string) {
-    if (locked || busy) return;
+    if (locked || editingBusy) return;
+    edits.markEdited();
     setDraft((old) => old && ({ ...old, tiebreak }));
     setSaveSucceeded(false);
     setMessage(null);
@@ -334,7 +358,7 @@ export default function BowlGamesPage() {
 
   async function save() {
     const db = supabase;
-    if (!db || !schedule || !draft || busy) return;
+    if (!db || !schedule || !draft || busy || leaving.current) return;
     if (isZBowlLocked(schedule.season, Date.now())) {
       setNow(Date.now());
       setMessage({ error: true, text: "Picks are locked. Your changes weren’t saved." });
@@ -349,6 +373,8 @@ export default function BowlGamesPage() {
       setMessage({ error: true, text: "Enter a display name and use a nonnegative whole number for total points." });
       return;
     }
+    if (!autosave.begin()) return;
+    const revision = edits.latest.current;
     setSaving(true);
     setSaveSucceeded(false);
     setMessage(null);
@@ -373,8 +399,10 @@ export default function BowlGamesPage() {
       setEntries((old) => old.some((entry) => entry.id === saved.id)
         ? old.map((entry) => entry.id === saved.id ? saved : entry) : [...old, saved]);
       const next = readEditor(saved);
-      setDraft(next);
+      const newerEdits = revision !== edits.latest.current;
+      setDraft((current) => newerEdits && current ? { ...current, id: next.id } : next);
       setBaseline(next);
+      if (newerEdits) return;
       setSaveSucceeded(true);
       setMessage(incomplete ? {
         warning: true,
@@ -382,18 +410,25 @@ export default function BowlGamesPage() {
           missingCount > 0 ? `${missingCount} pick${missingCount === 1 ? "" : "s"}` : "",
           missing.tiebreak ? "the championship tiebreaker" : "",
         ].filter(Boolean).join(" and ")}.`,
-      } : { text: "All picks and your tiebreaker are saved.", paymentReminder: !schedule.season.is_practice });
+      } : { text: "Bracket complete. All picks and your tiebreaker are saved.",
+        paymentReminder: !schedule.season.is_practice });
     } catch {
       setMessage({ error: true, text: "Your picks couldn’t be saved. Please try again." });
     } finally {
+      autosave.end();
       setSaving(false);
     }
   }
 
   async function signOut(scope: AccountSignOutScope) {
-    if (!allowLeaving()) return;
-    const result = await supabase?.auth.signOut({ scope });
-    if (result?.error) throw result.error;
+    if (!allowLeavingPage()) return;
+    try {
+      const result = await supabase?.auth.signOut({ scope });
+      if (result?.error) throw result.error;
+    } catch (error) {
+      leaving.current = false;
+      throw error;
+    }
     router.replace(BOWL_SIGN_IN_PATH);
   }
 
@@ -416,7 +451,8 @@ export default function BowlGamesPage() {
       <main className={styles.page}>
         <div className={styles.content}>
           <section className={styles.panel}>
-            <p role="status">Entries are locked. Opening your results view…</p>
+            <p role="status">Entries are locked. {dirty && !saving
+              ? "Some changes weren’t saved before the cutoff. " : ""}Opening your results view…</p>
           </section>
         </div>
       </main>
@@ -426,7 +462,7 @@ export default function BowlGamesPage() {
   return (
     <>
     <main className={`${styles.page} ${printMode ? styles.hidePicksOnPrint : ""}`}>
-      <BowlGamesHeader username={username} view="picks" isCommissioner={isCommissioner} allowLeaving={allowLeaving} onSignOut={signOut} />
+      <BowlGamesHeader username={username} view="picks" isCommissioner={isCommissioner} allowLeaving={allowLeavingPage} onSignOut={signOut} />
 
       <div className={styles.content}>
         {loadState !== "ready" || !schedule || !draft ? (
@@ -443,6 +479,9 @@ export default function BowlGamesPage() {
                 <div className={styles.progress}>
                   <span>{selected} of {expected} picks complete{score && ` · ${score.points} pts`}</span>
                   <progress aria-label="Picks complete" value={selected} max={Math.max(1, expected)} />
+                  <span role="status">{saving ? "Saving…" : dirty ? "Unsaved changes" : draft.id
+                    ? (missing.bowls || missing.playoff || missing.tiebreak ? "Saved · Incomplete" : "Saved · Bracket complete")
+                    : "Picks autosave as you go"}</span>
                   <time className={styles.deadline} dateTime={schedule.season.entries_lock_at}
                     title={KICKOFF.format(new Date(schedule.season.entries_lock_at))}
                     data-urgent={Date.parse(schedule.season.entries_lock_at) - now < 86_400_000}>
@@ -454,7 +493,7 @@ export default function BowlGamesPage() {
                   <button className={`${styles.secondary} ${styles.pickPrintButton}`} type="button" onClick={() => setShowPrintOptions(true)} aria-label="Print bracket" title="Print bracket">
                     <Printer size={16} aria-hidden="true" />
                   </button>
-                  <button className={`${styles.primary} ${styles.savePicks}`} type="button" onClick={() => void save()}
+                  <button className={`${styles.primary} ${styles.savePicks}`} type="button" onClick={save}
                     data-state={saveState} disabled={saveState !== "idle" || busy}
                     aria-label={saveState === "saved" ? "Bracket saved" : saveState === "saving" ? "Saving bracket" : locked ? "Entries locked" : "Save picks"}>
                     {saveState === "saving" ? <LoaderCircle className={bracketStyles.spinner} size={16} aria-hidden="true" />
@@ -512,7 +551,7 @@ export default function BowlGamesPage() {
                 data-payment-reminder={message.paymentReminder || undefined} role={message.error || message.warning ? "alert" : "status"}>
                 {message.paymentReminder ? (
                   <>
-                    Bracket saved! Please send the $10 entry fee on Venmo to{" "}
+                    Bracket complete. Please send the $10 entry fee on Venmo to{" "}
                     <a href={VENMO_PROFILE_URL} target="_blank" rel="noopener noreferrer">@Luke-Zerona</a>.
                   </>
                 ) : message.text}
@@ -545,7 +584,7 @@ export default function BowlGamesPage() {
                   <h2>Non-playoff bowls</h2>
                   <p className={styles.caption}>Pick each winner · 1 point per game</p>
                   <div className={styles.bowlGrid}>{bowls.map((item) =>
-                    <BowlMatchup key={item.game.game_key} matchup={item} locked={locked || busy} onPick={pick} showMissing={showMissing} />,
+                    <BowlMatchup key={item.game.game_key} matchup={item} locked={locked || editingBusy} onPick={pick} showMissing={showMissing} />,
                   )}</div>
                 </>
               ) : (
@@ -553,7 +592,7 @@ export default function BowlGamesPage() {
                   <h2>College Football Playoff</h2>
                   <p className={styles.caption}>{playoffPoints} possible playoff points</p>
                   <PlayoffBracket matchups={derived.board} tiebreak={draft.tiebreak} showMissing={showMissing}
-                    readOnly={locked || busy} onPick={pick}
+                    readOnly={locked || editingBusy} onPick={pick}
                     onTiebreakChange={changeTiebreaker} />
                 </>
               )}

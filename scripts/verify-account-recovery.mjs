@@ -173,7 +173,7 @@ test("an address containing a plus sign is treated like any other email, not rew
 });
 
 function renderWithHooks(file, imports, globals = {}, exportName = "default") {
-  const state = [], refs = [], effects = [], deps = [];
+  const state = [], refs = [], effects = [], deps = [], cleanups = [];
   let stateIndex, refIndex, effectIndex;
   const jsx = (type, props) => ({ type, props });
   const react = {
@@ -186,7 +186,10 @@ function renderWithHooks(file, imports, globals = {}, exportName = "default") {
       const i = effectIndex++;
       if (!deps[i] || nextDeps.some((value, n) => value !== deps[i][n])) {
         deps[i] = nextDeps;
-        effects.push(fn);
+        effects.push(() => {
+          cleanups[i]?.();
+          cleanups[i] = fn();
+        });
       }
     },
     useMemo: (fn) => fn(),
@@ -196,12 +199,18 @@ function renderWithHooks(file, imports, globals = {}, exportName = "default") {
       const i = refIndex++;
       return refs[i] ??= { current: initial };
     },
+    useEffectEvent(fn) {
+      const event = react.useRef(fn);
+      event.current = fn;
+      return (...args) => event.current(...args);
+    },
   };
   const Component = load(file, {
     react, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "next/image": { default: "image" },
     "@/components/game-branding": { ZeronaGamesLogo: "zerona-games-logo", ZmmHeaderBrand: "zmm-header-brand" },
     "@/lib/tournament-navigation": tournamentNavigation,
+    "@/lib/use-pick-autosave": load("src/lib/use-pick-autosave.ts", { react }, globals),
     ...imports,
   }, globals)[exportName];
   return {
@@ -212,6 +221,62 @@ function renderWithHooks(file, imports, globals = {}, exportName = "default") {
     },
   };
 }
+
+function fakePickTimers() {
+  let id = 0;
+  const pending = new Map();
+  return {
+    pending,
+    setTimeout(fn, delay) { pending.set(++id, { fn, delay }); return id; },
+    clearTimeout(key) { pending.delete(key); },
+    fire(delay) {
+      const next = [...pending].find(([, timer]) => timer.delay === delay);
+      assert.ok(next, `expected timeout ${delay}ms`);
+      pending.delete(next[0]);
+      next[1].fn();
+    },
+  };
+}
+
+test("autosave debounces edits, serializes writes, and stops scheduling at cutoff", async () => {
+  const window = fakePickTimers();
+  let now = Date.parse("2026-12-08T18:00:00Z");
+  const deadline = new Date(now + 5_000).toISOString();
+  const calls = [];
+  const ui = renderWithHooks("src/lib/use-pick-autosave.ts", {}, {
+    window, Date: class extends Date { static now() { return now; } },
+  }, "usePickAutosave");
+  const render = async (revision, enabled = true) => {
+    const api = ui.render({ revision, enabled, deadline, async save() {
+      assert.equal(api.begin(), true);
+      assert.equal(api.begin(), false);
+      calls.push(revision);
+      api.end();
+    } });
+    await ui.runEffects();
+  };
+  await render(0, false);
+  assert.equal(window.pending.size, 0);
+  await render(1);
+  const canceled = [...window.pending.values()][0];
+  await render(2);
+  canceled.fn();
+  assert.deepEqual(calls, [], "a stale timeout must not save either revision");
+  assert.equal(window.pending.size, 1);
+  window.fire(1_000);
+  assert.deepEqual(calls, [2]);
+  await render(2, false);
+  await render(2);
+  assert.equal(window.pending.size, 0, "do not keep retrying the same failed revision");
+  now = Date.parse(deadline) - 750;
+  await render(3);
+  assert.equal([...window.pending.values()][0].delay, 250);
+  now = Date.parse(deadline);
+  window.fire(250);
+  assert.deepEqual(calls, [2], "even a delayed timer must not write at cutoff");
+  await render(4);
+  assert.equal(window.pending.size, 0);
+});
 
 function nodes(tree) {
   if (Array.isArray(tree)) return tree.flatMap(nodes);
@@ -440,7 +505,7 @@ test("Z-Bowl only links to the picks editor while entries are open", () => {
 test("Z-Bowl picks respect the cutoff, delete only extras, and show the right save confirmation", async (t) => {
   const deadline = "2026-12-07T07:00:00Z";
   const end = Date.parse(deadline);
-  function setup(start, savedEntries = [], { games = [], practice = false, saveError = false, startingScreen = "brackets" } = {}) {
+  function setup(start, savedEntries = [], { games = [], practice = false, saveError = false, startingScreen = "brackets", deferFirstInsert = false } = {}) {
     const season = { entries_lock_at: deadline, season_key: "replay", is_practice: practice };
     let now = start;
     let tick;
@@ -449,6 +514,9 @@ test("Z-Bowl picks respect the cutoff, delete only extras, and show the right sa
     let allowDelete = false;
     const redirects = [];
     const deletes = [];
+    const writes = [];
+    const timers = fakePickTimers();
+    let finishInsert;
     const client = {
       auth: { getUser: async () => ({ data: { user: { id: userId } } }) },
       from(table) {
@@ -462,11 +530,22 @@ test("Z-Bowl picks respect the cutoff, delete only extras, and show the right sa
           then(resolve) { return resolve({ data: savedEntries }); },
           insert(values) {
             assert.equal(table, "zbowl_entries");
+            writes.push({ kind: "insert", values });
+            const result = { error: null, data: { ...values, id: "saved" } };
             return {
               select() { return this; },
               single: async () => saveError
                 ? { error: { message: "fixture save failed" }, data: null }
-                : { error: null, data: { ...values, id: "saved" } },
+                : deferFirstInsert ? await new Promise((resolve) => { finishInsert = () => resolve(result); }) : result,
+            };
+          },
+          update(values) {
+            assert.equal(table, "zbowl_entries");
+            writes.push({ kind: "update", values });
+            return {
+              eq(column, id) { assert.equal(column, "id"); assert.equal(id, "saved"); return this; },
+              select() { return this; },
+              single: async () => ({ error: null, data: { ...values, id: "saved" } }),
             };
           },
           delete() {
@@ -508,15 +587,21 @@ test("Z-Bowl picks respect the cutoff, delete only extras, and show the right sa
       window: {
         setInterval(fn) { tick = fn; return 1; },
         clearInterval() {},
-        setTimeout(fn) { departure = fn; return 2; },
-        clearTimeout() {},
+        setTimeout(fn, delay) {
+          if (delay === 2_000) departure = fn;
+          return timers.setTimeout(fn, delay);
+        },
+        clearTimeout: timers.clearTimeout,
+        addEventListener() {},
+        removeEventListener() {},
         confirm: () => acceptDelete,
       },
       document: { addEventListener() {}, removeEventListener() {} },
     });
     return {
       ...ui, redirects,
-      deletes,
+      deletes, writes, timers,
+      finishInsert() { finishInsert(); },
       confirmDeletes() { acceptDelete = true; },
       allowDeletes() { allowDelete = true; },
       reachCutoff() { now = end; tick(); },
@@ -588,6 +673,43 @@ test("Z-Bowl picks respect the cutoff, delete only extras, and show the right sa
 
   const fixture = JSON.parse(fs.readFileSync(new URL("./fixtures/zbowl-2025-practice.json", import.meta.url)));
   const game = { ...fixture.games[0], kickoff_at: deadline, status: "scheduled" };
+  await t.test("autosave creates the first draft, preserves a later edit, and saves an undone pick as incomplete", async () => {
+    const editor = setup(end - 10_000, [], { games: [game], deferFirstInsert: true });
+    editor.render();
+    await editor.runEffects();
+    const find = (predicate) => nodes(editor.render()).find(predicate);
+    find(({ type, props }) => type === "button" && String(props.children).startsWith("Playoff Bracket")).props.onClick();
+    const playoff = () => find(({ type }) => type === "playoff-bracket").props;
+    await editor.runEffects();
+    assert.equal(editor.timers.pending.size, 0, "opening the editor must not create a bracket");
+    playoff().onPick(game.game_key, game.top_team.id);
+    playoff().onTiebreakChange("45");
+    playoff();
+    await editor.runEffects();
+    editor.timers.fire(1_000);
+    assert.deepEqual(editor.writes.map(({ kind }) => kind), ["insert"]);
+    assert.equal(editor.writes[0].values.tiebreaker_total, 45);
+    playoff().onTiebreakChange("51");
+    editor.finishInsert();
+    await editor.runEffects();
+    assert.equal(playoff().tiebreak, "51");
+    assert.ok(find(({ props }) => props.role === "status" && props.children === "Unsaved changes"));
+    assert.equal(find(({ props }) => props.href === "https://venmo.com/u/Luke-Zerona"), undefined);
+    await editor.runEffects();
+    editor.timers.fire(1_000);
+    await editor.runEffects();
+    assert.equal(editor.writes[1].kind, "update");
+    assert.equal(editor.writes[1].values.tiebreaker_total, 51);
+    assert.ok(find(({ props }) => props.href === "https://venmo.com/u/Luke-Zerona"));
+    playoff().onPick(game.game_key, game.top_team.id);
+    playoff();
+    await editor.runEffects();
+    editor.timers.fire(1_000);
+    await editor.runEffects();
+    assert.equal(Object.keys(editor.writes[2].values.picks).length, 0);
+    assert.ok(find(({ props }) => props.role === "status" && props.children === "Saved · Incomplete"));
+    assert.equal(find(({ props }) => props.href === "https://venmo.com/u/Luke-Zerona"), undefined);
+  });
   for (const scenario of [
     { title: "a complete official bracket links to Venmo", complete: true, showPayment: true },
     { title: "an incomplete draft only warns about missing picks", complete: false },
@@ -871,7 +993,10 @@ test("invite setup with a regular email still creates a username and can sign in
 test("ZMM opens an unsaved first draft, saves it once, then updates it and adds family brackets", async () => {
   const written = [];
   const updates = [];
+  const timers = fakePickTimers();
   let rejectFirstSave = true;
+  let finishUpdate;
+  let deferUpdate = false;
   const row = { id: userId, email };
   function query(data) {
     return {
@@ -906,6 +1031,12 @@ test("ZMM opens an unsaved first draft, saves it once, then updates it and adds 
             assert.equal(value, { id: "bracket-1", user_id: userId }[column]);
             return this;
           };
+          if (deferUpdate) {
+            deferUpdate = false;
+            updated.maybeSingle = async () => await new Promise((resolve) => {
+              finishUpdate = async () => resolve(await updated.single());
+            });
+          }
           return updated;
         },
       };
@@ -927,13 +1058,18 @@ test("ZMM opens an unsaved first draft, saves it once, then updates it and adds 
     "./bracket-board": { BracketBoard: "bracket-board" },
     "./print-bracket-dialog": { PrintBracketDialog: "print-dialog" },
     "./printable-bracket": { PrintableBracket: "print-bracket" },
-    "./bracket-utils": { buildTournamentModel: () => ({}), deriveBracket: () => ({}), pickCount: () => 0, sanitizePicks: (_, picks) => picks },
+    "./bracket-utils": {
+      buildTournamentModel: () => ({}), deriveBracket: () => ({}),
+      pickCount: (_, picks) => Object.keys(picks).length,
+      sanitizePicks: (_, picks) => picks,
+    },
   }, {
-    window: { setInterval: () => 1, addEventListener() {} },
+    window: { ...timers, setInterval: () => 1, clearInterval() {}, addEventListener() {}, removeEventListener() {} },
   });
   ui.render();
   await ui.runEffects();
   assert.equal(written.length, 0);
+  assert.equal(timers.pending.size, 0);
   const find = (predicate) => nodes(ui.render()).find((node) => predicate(node.props));
   const byLabel = (label) => find((props) => props["aria-label"] === label);
   assert.equal(byLabel("Choose a family bracket").props.value, "");
@@ -959,11 +1095,42 @@ test("ZMM opens an unsaved first draft, saves it once, then updates it and adds 
   assert.equal(written[0].picks["east-r1-0"], "team:1");
   assert.equal(written[0].tiebreaker_total, 140);
 
+  deferUpdate = true;
   board().props.onTiebreakerChange("151");
-  await byLabel("Save bracket").props.onClick();
+  board();
+  await ui.runEffects();
+  timers.fire(1_000);
   assert.equal(written.length, 1);
   assert.equal(updates.length, 1);
   assert.equal(updates[0].tiebreaker_total, 151);
+  board().props.onTiebreakerChange("161");
+  await finishUpdate();
+  await ui.runEffects();
+  assert.equal(board().props.tiebreaker, "161");
+  assert.equal(byLabel("Save bracket").props.disabled, false);
+  await ui.runEffects();
+  timers.fire(1_000);
+  await ui.runEffects();
+  assert.equal(updates.length, 2);
+  assert.equal(updates[1].tiebreaker_total, 161);
+
+  const pick = board().props.onPick;
+  for (let i = 0; i < 62; i++) pick("fixture-matchup-" + i, "team:1");
+  board();
+  assert.equal(find((props) => props.href === "https://venmo.com/u/Luke-Zerona"), undefined);
+  await ui.runEffects();
+  timers.fire(1_000);
+  await ui.runEffects();
+  assert.ok(find((props) => props.href === "https://venmo.com/u/Luke-Zerona"));
+  board().props.onClearPick("east-r1-0");
+  board();
+  await ui.runEffects();
+  timers.fire(1_000);
+  await ui.runEffects();
+  assert.equal(Object.keys(updates[3].picks).length, 62);
+  assert.ok(find((props) => props.children === "Saved · Incomplete"));
+  assert.equal(find((props) => props.href === "https://venmo.com/u/Luke-Zerona"), undefined);
+
   assert.equal(byLabel("Add another family bracket").props.disabled, false);
   find((props) => props["aria-label"] === "Add another family bracket").props.onClick();
   find((props) => props["aria-label"] === "New bracket display name").props.onChange({ target: { value: "Morgan" } });

@@ -4,6 +4,7 @@ import { ZmmHeaderBrand } from "@/components/game-branding";
 import { formatEntryCountdown } from "@/lib/entry-countdown";
 import { getCommissionerHref, MARCH_MADNESS_HISTORY_PATH, MARCH_MADNESS_PATH, MARCH_MADNESS_PICKS_PATH } from "@/lib/tournament-navigation";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { usePickAutosave, usePickEdits } from "@/lib/use-pick-autosave";
 import { useRouter } from "next/navigation";
 import {
   Check,
@@ -140,6 +141,7 @@ export default function BracketPage() {
   const [saving, setSaving] = useState(false);
   const [saveSucceeded, setSaveSucceeded] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const edits = usePickEdits();
   const [locked, setLocked] = useState(false);
   const [showMissingPicks, setShowMissingPicks] = useState(false);
   const [message, setMessage] = useState("");
@@ -148,7 +150,7 @@ export default function BracketPage() {
   const [printMode, setPrintMode] = useState<PrintBracketMode>("blank");
 
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty || locked) return;
 
     function warnBeforeLeaving(event: BeforeUnloadEvent) {
       if (allowUnsavedExitRef.current) return;
@@ -158,7 +160,7 @@ export default function BracketPage() {
 
     window.addEventListener("beforeunload", warnBeforeLeaving);
     return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
-  }, [dirty]);
+  }, [dirty, locked]);
 
   useEffect(() => {
     let active = true;
@@ -336,11 +338,7 @@ export default function BracketPage() {
       if (remaining > 0 || redirectTimer !== null) return;
 
       setLocked(true);
-      setDirty(false);
       setSaveSucceeded(false);
-      setMessage(
-        "Entries are locked because the Round of 64 has started. Opening Tournament Central…",
-      );
       redirectTimer = window.setTimeout(() => {
         router.replace(getTournamentStartingPath());
       }, 2_000);
@@ -363,15 +361,35 @@ export default function BracketPage() {
   const activeBracket = savedBrackets.find(
     (savedBracket) => savedBracket.id === activeBracketId,
   );
-  const busy = saving || savingName || creatingBracketMode !== null || deletingBracket;
+  const editingBusy = savingName || creatingBracketMode !== null || deletingBracket;
+  const busy = saving || editingBusy;
   const canSave = !locked && !busy && !editingName && (!activeBracketId || dirty);
+  const validTiebreaker = tiebreaker !== "" && Number.isInteger(Number(tiebreaker)) && Number(tiebreaker) >= 0;
+  const complete = completedPicks === TOTAL_PICKS && validTiebreaker;
+  const autosave = usePickAutosave({
+    enabled: Boolean(supabase && userId && model && canSave && dirty && !showAddBracket &&
+      (activeBracketId || completedPicks > 0 || validTiebreaker)),
+    revision: edits.revision,
+    deadline: entryDeadline,
+    save: saveBracket,
+  });
+  const saveStatus = saving ? "Saving…" : dirty ? "Unsaved changes"
+    : !activeBracketId ? "Autosave on" : complete ? "Saved · Bracket complete" : "Saved · Incomplete";
+
+  function markEdited() {
+    edits.markEdited();
+    setDirty(true);
+    setSaveSucceeded(false);
+    setMessage("");
+  }
 
   function openSavedBracket(savedBracket: SavedBracket) {
     if (!model) return;
+    const savedPicks = sanitizePicks(model, savedPickMap(savedBracket.picks));
     setActiveBracketId(savedBracket.id);
     setDisplayName(savedBracket.display_name);
     setDisplayNameDraft(savedBracket.display_name);
-    setPicks(sanitizePicks(model, savedPickMap(savedBracket.picks)));
+    setPicks(savedPicks);
     setTiebreaker(
       savedBracket.tiebreaker_total === null
         ? ""
@@ -379,7 +397,8 @@ export default function BracketPage() {
     );
     setEditingName(false);
     setShowAddBracket(false);
-    setShowMissingPicks(false);
+    setShowMissingPicks(pickCount(deriveBracket(model, savedPicks), savedPicks) < TOTAL_PICKS ||
+      savedBracket.tiebreaker_total === null);
     setDirty(false);
     setSaveSucceeded(false);
     setMessage("");
@@ -403,27 +422,23 @@ export default function BracketPage() {
   }
 
   function chooseWinner(matchupId: string, entryId: string) {
-    if (!model || locked || busy) return;
+    if (!model || locked || editingBusy) return;
 
     setPicks((current) =>
       sanitizePicks(model, { ...current, [matchupId]: entryId }),
     );
-    setDirty(true);
-    setSaveSucceeded(false);
-    setMessage("");
+    markEdited();
   }
 
   function clearWinner(matchupId: string) {
-    if (!model || locked || busy) return;
+    if (!model || locked || editingBusy) return;
 
     setPicks((current) => {
       const nextPicks = { ...current };
       delete nextPicks[matchupId];
       return sanitizePicks(model, nextPicks);
     });
-    setDirty(true);
-    setSaveSucceeded(false);
-    setMessage("");
+    markEdited();
   }
 
   async function saveDisplayName(event: FormEvent<HTMLFormElement>) {
@@ -446,7 +461,7 @@ export default function BracketPage() {
       setDisplayName(cleanName);
       setDisplayNameDraft(cleanName);
       setEditingName(false);
-      if (cleanName !== displayName) setDirty(true);
+      if (cleanName !== displayName) markEdited();
       setSaveSucceeded(false);
       setMessage("");
       return;
@@ -516,7 +531,6 @@ export default function BracketPage() {
       return;
     }
     if (
-      !copyCurrent &&
       dirty &&
       !window.confirm(
         "This bracket has unsaved changes. Create a new bracket and discard them?",
@@ -606,7 +620,7 @@ export default function BracketPage() {
 
   async function saveBracket() {
     const client = supabase;
-    if (!client || !userId || busy || editingName) return;
+    if (!client || !userId || !model || busy || editingName || allowUnsavedExitRef.current) return;
     if (locked || (entryDeadline && Date.parse(entryDeadline) <= Date.now())) {
       setMessage(
         "Entries are locked because the Round of 64 has started. Your saved picks cannot be changed.",
@@ -622,79 +636,87 @@ export default function BracketPage() {
       return;
     }
 
+    if (!autosave.begin()) return;
+    const revision = edits.latest.current;
     const remainingPicks = TOTAL_PICKS - completedPicks;
     setShowMissingPicks(remainingPicks > 0 || total === null);
     setSaving(true);
     setSaveSucceeded(false);
     setMessage("");
     const values = { picks, tiebreaker_total: total };
-    const { data: savedBracket, error: saveError } = activeBracketId
-      ? await client
-          .from("brackets")
-          .update({ ...values, updated_at: new Date().toISOString() })
-          .eq("id", activeBracketId)
-          .eq("user_id", userId)
-          .select(SAVED_BRACKET_FIELDS)
-          .maybeSingle()
-      : await client
-          .from("brackets")
-          .insert({
-            ...values,
-            user_id: userId,
-            season_year: seasonYear,
-            display_name: displayName,
-          })
-          .select(SAVED_BRACKET_FIELDS)
-          .single();
-    setSaving(false);
-
-    if (saveError || !savedBracket) {
-      console.error("[bracket] Save failed", saveError);
-      if (
-        entryDeadline &&
-        new Date(entryDeadline).getTime() <= Date.now()
-      ) {
-        setLocked(true);
-        setDirty(false);
-        setSaveSucceeded(false);
+    try {
+      const { data: savedBracket, error: saveError } = activeBracketId
+        ? await client
+            .from("brackets")
+            .update({ ...values, updated_at: new Date().toISOString() })
+            .eq("id", activeBracketId)
+            .eq("user_id", userId)
+            .select(SAVED_BRACKET_FIELDS)
+            .maybeSingle()
+        : await client
+            .from("brackets")
+            .insert({
+              ...values,
+              user_id: userId,
+              season_year: seasonYear,
+              display_name: displayName,
+            })
+            .select(SAVED_BRACKET_FIELDS)
+            .single();
+      if (saveError || !savedBracket) {
+        console.error("[bracket] Save failed", saveError);
+        if (
+          entryDeadline &&
+          new Date(entryDeadline).getTime() <= Date.now()
+        ) {
+          setLocked(true);
+          setSaveSucceeded(false);
+          setMessage(
+            "Entries are locked because the Round of 64 has started. Your saved picks were not changed.",
+          );
+          return;
+        }
         setMessage(
-          "Entries are locked because the Round of 64 has started. Your saved picks were not changed.",
+          saveError?.code === "23505"
+            ? "You already have a bracket with that display name. Reopen the editor to load it, or rename this draft before saving."
+            : "We couldn’t save your bracket. Please try again.",
         );
         return;
       }
-      setMessage(
-        saveError?.code === "23505"
-          ? "You already have a bracket with that display name. Reopen the editor to load it, or rename this draft before saving."
-          : "We couldn’t save your bracket. Please try again.",
+
+      const saved = savedBracket as SavedBracket;
+      setSavedBrackets((current) =>
+        activeBracketId
+          ? current.map((entry) => (entry.id === saved.id ? saved : entry))
+          : [...current, saved],
       );
-      return;
-    }
+      setActiveBracketId(saved.id);
+      if (revision !== edits.latest.current) return;
+      setDirty(false);
+      setSaveSucceeded(true);
+      if (remainingPicks === 0 && total !== null) {
+        setShowMissingPicks(false);
+        setMessage(VENMO_PAYMENT_MESSAGE);
+        return;
+      }
 
-    const saved = savedBracket as SavedBracket;
-    setSavedBrackets((current) =>
-      activeBracketId
-        ? current.map((entry) => (entry.id === saved.id ? saved : entry))
-        : [...current, saved],
-    );
-    setActiveBracketId(saved.id);
-    setDirty(false);
-    setSaveSucceeded(true);
-    if (remainingPicks === 0 && total !== null) {
-      setShowMissingPicks(false);
-      setMessage(VENMO_PAYMENT_MESSAGE);
-      return;
+      const missing = [
+        remainingPicks > 0
+          ? `${remainingPicks} ${remainingPicks === 1 ? "pick is" : "picks are"} still missing`
+          : "",
+        total === null ? "a total-points tiebreaker is required" : "",
+      ].filter(Boolean);
+      setMessage(`Warning: Your bracket was saved, but ${missing.join(" and ")}.`);
+    } catch {
+      setMessage("We couldn’t save your bracket. Please try again.");
+    } finally {
+      autosave.end();
+      setSaving(false);
     }
-
-    const missing = [
-      remainingPicks > 0
-        ? `${remainingPicks} ${remainingPicks === 1 ? "pick is" : "picks are"} still missing`
-        : "",
-      total === null ? "a total-points tiebreaker is required" : "",
-    ].filter(Boolean);
-    setMessage(`Warning: Your bracket was saved, but ${missing.join(" and ")}.`);
   }
 
   async function signOut(scope: AccountSignOutScope) {
+    if (busy) return;
     if (
       dirty &&
       !window.confirm(
@@ -729,6 +751,7 @@ export default function BracketPage() {
   }
 
   function openCommissioner() {
+    if (busy) return;
     if (
       dirty &&
       !window.confirm(
@@ -743,6 +766,7 @@ export default function BracketPage() {
   }
 
   function canLeaveBracket() {
+    if (busy) return false;
     if (
       dirty &&
       !window.confirm(
@@ -761,6 +785,7 @@ export default function BracketPage() {
   }
 
   function openHistory() {
+    if (busy) return;
     if (
       dirty &&
       !window.confirm(
@@ -1005,6 +1030,7 @@ export default function BracketPage() {
             {millisecondsUntilLock !== null && !locked && (
               <EntryCountdown remaining={millisecondsUntilLock} deadline={entryDeadline} />
             )}
+            {!locked && <span className={styles.autosaveStatus} role="status">{saveStatus}</span>}
           </div>
           <div className={styles.toolbarActions}>
             <button
@@ -1063,6 +1089,7 @@ export default function BracketPage() {
           {millisecondsUntilLock !== null && !locked && (
             <EntryCountdown remaining={millisecondsUntilLock} deadline={entryDeadline} />
           )}
+          {!locked && <span className={styles.autosaveStatus} role="status">{saveStatus}</span>}
         </div>
         <div className={styles.toolbarActions}>
           <button
@@ -1115,12 +1142,13 @@ export default function BracketPage() {
           className={`${styles.statusMessage} ${styles.warningMessage}`}
           role="status"
         >
-          Entries are locked. The Round of 64 has started, so this bracket is
-          now read-only and its saved picks cannot be overwritten.
+          Entries are locked. {dirty && !saving
+            ? "Some changes weren’t saved before the cutoff. "
+            : ""}Opening Tournament Central…
         </p>
       )}
 
-      {message && (
+      {!locked && message && (
         <p
           className={`${styles.statusMessage} ${
             isWarning ? styles.warningMessage : ""
@@ -1129,7 +1157,7 @@ export default function BracketPage() {
         >
           {message === VENMO_PAYMENT_MESSAGE ? (
             <>
-              Bracket saved! Please send the $10 entry fee on Venmo to{" "}
+              Bracket complete. Please send the $10 entry fee on Venmo to{" "}
               <a
                 href={VENMO_PROFILE_URL}
                 target="_blank"
@@ -1157,13 +1185,11 @@ export default function BracketPage() {
         model={model}
         tiebreaker={tiebreaker}
         onTiebreakerChange={(value) => {
-          if (locked || busy) return;
+          if (locked || editingBusy) return;
           setTiebreaker(value);
-          setDirty(true);
-          setSaveSucceeded(false);
-          setMessage("");
+          markEdited();
         }}
-        readOnly={locked}
+        readOnly={locked || editingBusy}
         showMissing={showMissingPicks}
       />
 
@@ -1181,7 +1207,7 @@ export default function BracketPage() {
         onSelect={printBracket}
       />
 
-      {isWarning && (
+      {!locked && isWarning && (
         <p
           className={`${styles.statusMessage} ${styles.warningMessage} ${styles.bottomWarning}`}
           aria-hidden="true"
@@ -1192,8 +1218,9 @@ export default function BracketPage() {
 
       <footer className={styles.saveFooter}>
         <div>
-          <strong>{completedPicks === TOTAL_PICKS ? "Your bracket is complete." : `${TOTAL_PICKS - completedPicks} picks remaining.`}</strong>
-          {dirty && <span>You have unsaved changes.</span>}
+          <strong>{complete ? (dirty || saving ? "All picks filled" : "Bracket complete") : completedPicks === TOTAL_PICKS
+            ? "Championship tiebreaker needed" : `${TOTAL_PICKS - completedPicks} picks remaining.`}</strong>
+          {!locked && <span>{saveStatus}</span>}
         </div>
         <button
           type="button"
