@@ -242,6 +242,42 @@
 .overviewContent .practiceNotice { width: 100%; }
 .content .gameDay { width: 100%; margin: 0 0 14px; }
 .gameDay .gameDayTrack > article { flex-basis: min(310px, 84%); }
+.gameDay .gameDayTrack .resultScoreRow[data-seeded] {
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+}
+.gameDay .gameDayTrack .resultScoreRow[data-seeded="false"] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.gameDay .gameDayTrack .resultScoreRow strong {
+  grid-column: -3 / -2;
+  min-width: 0;
+}
+.gameDay .gameDayTrack .resultScoreRow strong,
+.gameDay .gameDayTrack .resultScoreRow strong > span {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+.gameDayTrack .resultGameTitle { overflow-wrap: anywhere; }
+
+@supports (grid-template-rows: subgrid) {
+  /* Keep each title, venue, and team row aligned across the carousel. */
+  .gameDay .gameDayTrack {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: min(310px, 84%);
+    grid-template-rows: repeat(4, auto);
+    row-gap: 0;
+  }
+
+  .gameDay .gameDayTrack > article {
+    display: grid;
+    grid-row: 1 / -1;
+    grid-template-rows: subgrid;
+    min-width: 0;
+  }
+}
 .overviewPanels { display: grid; gap: 14px; }
 .centralLayout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(335px, 32%); align-items: start; gap: 14px; }
 .centralLayout[data-standings-hidden="true"] { grid-template-columns: minmax(0, 1fr); }
