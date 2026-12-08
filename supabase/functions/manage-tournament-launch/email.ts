@@ -150,7 +150,7 @@ export function renderFieldChangedEmail(
   summary: FieldSummary,
 ): EmailContent {
   const reviewUrl =
-    `${config.app_url.replace(/\/$/, "")}/commissioner?returnTo=/march-madness#tournament-launch`;
+    `${config.app_url.replace(/\/$/, "")}/zmm/commissioner?returnTo=/zmm#tournament-launch`;
   const textContent = [
     `ZMM ${summary.seasonYear} field changed after the family announcement`,
     "",
