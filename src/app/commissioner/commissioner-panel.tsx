@@ -19,7 +19,6 @@ import {
   LogOut,
   MailCheck,
   Pencil,
-  RefreshCw,
   Save,
   Search,
   Send,
@@ -30,6 +29,7 @@ import {
   WalletCards,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { LiveRefreshButton, LiveUpdateStatus } from "@/components/live-update-status";
 import { BOWL_GAMES_PATH, MARCH_MADNESS_PATH, resolveCommissionerReturnDestination, type CommissionerGame } from "@/lib/tournament-navigation";
 import { OverflowName } from "../zmm/overflow-name";
 import styles from "./commissioner.module.css";
@@ -294,14 +294,13 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
   }
 
   const loadPayments = useCallback(
-    async (isRefresh = false) => {
+    async () => {
       const client = supabase;
       if (!client) {
         router.replace("/");
         return;
       }
 
-      if (isRefresh) setRefreshing(true);
       setError("");
 
       try {
@@ -350,7 +349,6 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
         );
       } finally {
         setLoading(false);
-        setRefreshing(false);
       }
     },
     [accessToken, paymentsEndpoint, router],
@@ -544,7 +542,12 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
   }
 
   async function refreshCommissionerTools() {
-    await Promise.all([loadPayments(true), loadLaunchStatus()]);
+    setRefreshing(true);
+    try {
+      await Promise.all([loadPayments(), loadLaunchStatus()]);
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   async function sendTournamentLaunchEmail() {
@@ -668,18 +671,16 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
           <h1>{isBowl ? "Z-Bowl bracket payments" : "Bracket payments"}</h1>
           <p>Record payment status and private collection notes for each bracket.</p>
         </div>
-        <button
-          type="button"
-          onClick={() => void refreshCommissionerTools()}
-          disabled={refreshing || launchLoading}
-        >
-          <RefreshCw
-            className={refreshing ? styles.spinner : undefined}
+        <div className={styles.heroRefresh}>
+          {refreshing ? <LiveUpdateStatus state="updating" /> : null}
+          <LiveRefreshButton
+            onRefresh={() => void refreshCommissionerTools()}
+            refreshing={refreshing}
+            disabled={launchLoading}
+            label="Refresh commissioner tools"
             size={17}
-            aria-hidden="true"
           />
-          Refresh
-        </button>
+        </div>
       </section>
 
       <section

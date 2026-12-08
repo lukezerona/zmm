@@ -343,6 +343,15 @@ test("leaderboard shows provisional prizes and only available usernames on deskt
   const jsx = (type, props) => ({ type, props });
   let mobile = false;
   const PrintableLeaderboard = "printable-leaderboard";
+  const liveStatusSource = readFileSync(new URL("../src/components/live-update-status.tsx", import.meta.url), "utf8");
+  const liveStatusExports = {};
+  runInNewContext(ts.transpileModule(liveStatusSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, { exports: liveStatusExports, require: (path) => {
+    if (path === "react/jsx-runtime") return { jsx, jsxs: jsx };
+    if (path === "lucide-react") return { RefreshCw: "refresh-icon" };
+    return { default: { spinning: "spinning" } };
+  } });
   const rankSource = readFileSync(new URL("../src/app/zmm/leaderboard-rank.tsx", import.meta.url), "utf8");
   const rankExports = {};
   runInNewContext(ts.transpileModule(rankSource, {
@@ -356,6 +365,7 @@ test("leaderboard shows provisional prizes and only available usernames on deskt
     if (path === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
     if (path === "react") return { useMemo: (fn) => fn() };
     if (path === "@/lib/zbowl") return rules;
+    if (path === "@/components/live-update-status") return liveStatusExports;
     if (path.endsWith("/leaderboard-rank")) return rankExports;
     if (path.endsWith("/overflow-name")) return { OverflowName: ({ text }) => text };
     if (path.endsWith("/printable-leaderboard")) return { PrintableLeaderboard };
@@ -379,6 +389,18 @@ test("leaderboard shows provisional prizes and only available usernames on deskt
   }
   for (const phone of [false, true]) {
     mobile = phone;
+    for (const [state, label] of [["connected", "Live updates connected"], ["updating", "Updating..."], ["failed", "Couldn’t refresh"]]) {
+      const liveView = Array.from(nodes(exports.BowlGamesLeaderboard({
+        rows, locked: false, seasonYear: 2025, onRefresh: () => {},
+        updatedAt: new Date("2026-12-08T19:00:00Z"), liveUpdateState: state,
+      })));
+      const status = liveView.find(({props}) => props.role === "status" && props["data-state"] === state);
+      assert.equal(status?.props.children[1].props.children, label);
+      const refresh = liveView.find(({props}) => props["aria-label"] === "Refresh tournament data");
+      assert.equal(refresh?.props.disabled, state === "updating");
+      assert.equal(refresh?.props.children.type, "refresh-icon");
+      assert.equal(refresh?.props.children.props.className, state === "updating" ? "spinning" : undefined);
+    }
     const view = Array.from(nodes(exports.BowlGamesLeaderboard({ rows, locked: false, seasonYear: 2025, viewerUsername: "luke" })));
     assert.ok(view.some(({ type }) => type === (phone ? "ol" : "table")));
     assert.ok(view.some(({ props }) => props["aria-label"] === "Place 1"));

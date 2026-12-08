@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps 
 import { flushSync } from "react-dom";
 import EntryDeadlineCountdown from "@/components/entry-deadline-countdown";
 import { GameLoadingScreen } from "@/components/game-loading-screen";
+import type { LiveUpdateState } from "@/components/live-update-status";
 import { isCommissionerUser } from "@/lib/commissioner";
 import { supabase } from "@/lib/supabase";
 import { BOWL_GAMES_PATH, BOWL_HISTORY_PATH, BOWL_PICKS_PATH, BOWL_SIGN_IN_PATH, getBowlHistoryPath, getBowlSpreadsheetPath } from "@/lib/tournament-navigation";
@@ -83,10 +84,7 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
   async function refreshStandings() {
     const refresh = refreshStandingsRef.current;
     if (!refresh || refreshing) return;
-    setRefreshing(true);
-    setRefreshFailed(false);
-    try { setRefreshFailed(!await refresh()); }
-    finally { setRefreshing(false); }
+    await refresh();
   }
 
   useEffect(() => {
@@ -181,6 +179,7 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
     let poll: number | undefined, debounce: number | undefined;
     async function fetchGames(background: boolean) {
       if (!client || canceled) return false;
+      if (background) setRefreshing(true);
       try {
         const [games, standings] = await Promise.all([
           bowlSeasonGames(client, seasonKey), bowlStandings(client, seasonKey),
@@ -194,7 +193,10 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
         return true;
       } catch {
         if (!canceled && !loaded && !background) setError("This schedule or leaderboard couldn’t be loaded. Please try again.");
+        if (!canceled && background) setRefreshFailed(true);
         return false;
+      } finally {
+        if (!canceled) setRefreshing(false);
       }
     }
     function loadGames(background = false) {
@@ -254,6 +256,8 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
   }, [championshipFinal, deadline, isArchive, seasonKey]);
 
   const standings = active?.standings ?? emptyStandings;
+  const liveUpdateState: LiveUpdateState = refreshing ? "updating" :
+    refreshFailed ? "failed" : isArchive || championshipFinal ? "final" : "connected";
   const loadingStandings = Boolean(seasonKey && !active);
   useEffect(() => {
     if (!useStartingScreen || loading || loadingStandings || error) return;
@@ -336,7 +340,7 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
         ) : !active ? <GameLoadingScreen game="bowl-games" /> : (
           <BowlGamesSpreadsheet key={season.season_key} season={season} games={active.games} standings={standings} rows={rows}
             archives={archives} isArchive={isArchive} currentSpreadsheetAvailable={currentSpreadsheetAvailable}
-            lastUpdated={active.updatedAt} refreshing={refreshing} refreshFailed={refreshFailed} onRefresh={refreshStandings} />
+            lastUpdated={active.updatedAt} liveUpdateState={liveUpdateState} onRefresh={refreshStandings} />
         )}
       </main>
     );
@@ -395,7 +399,8 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
           {view === "central" && (
             <>
               {practiceNotice}
-              <BowlGamesGameDay matchups={masterBoard} entryCutoff={
+              <BowlGamesGameDay matchups={masterBoard} liveUpdateState={liveUpdateState}
+                lastUpdated={active.updatedAt} onRefresh={() => void refreshStandings()} entryCutoff={
                 deadline && picksOpen
                   ? <EntryDeadlineCountdown key={deadline} deadline={deadline} onExpire={hidePickLinkAtCutoff} />
                   : null
@@ -462,7 +467,7 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
               seasonYear={season.season_year} rows={rows} selected={selectedId} locked={standings.locked} onSelect={setSelected}
               viewerUsername={username}
               hidden={standingsHidden} onHide={() => updateStandingsHidden(true)} onRefresh={view === "central" ? refreshStandings : undefined}
-              showPaymentStatus={view === "central"} refreshing={refreshing} refreshFailed={refreshFailed} updatedAt={active.updatedAt} />
+              showPaymentStatus={view === "central"} liveUpdateState={liveUpdateState} updatedAt={active.updatedAt} />
           </div>
           </>
         )}

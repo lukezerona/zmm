@@ -3,6 +3,7 @@
 import { ZmmHeaderBrand } from "@/components/game-branding";
 import EntryDeadlineCountdown from "@/components/entry-deadline-countdown";
 import { GameLoadingScreen } from "@/components/game-loading-screen";
+import { LiveRefreshButton, LiveUpdateStatus, type LiveUpdateState } from "@/components/live-update-status";
 import { GameDayDate } from "./game-day-date";
 import { getCommissionerHref, MARCH_MADNESS_PATH, MARCH_MADNESS_PICKS_PATH } from "@/lib/tournament-navigation";
 import Link from "next/link";
@@ -14,7 +15,6 @@ import {
   ChevronRight,
   PanelRightClose,
   PanelRightOpen,
-  RefreshCw,
   ShieldCheck,
   Trophy,
 } from "lucide-react";
@@ -74,13 +74,6 @@ type RawBracket = Omit<PoolBracket, "picks"> & { picks: unknown };
 type RefreshKind = "dashboard" | "games";
 type RefreshRequest = { kind: RefreshKind; initial: boolean };
 type MobileTournamentView = "games" | "leaderboard" | "bracket";
-type LiveUpdateStatus =
-  | "connecting"
-  | "connected"
-  | "updating"
-  | "reconnecting"
-  | "offline";
-
 function pickMap(value: unknown): PickMap {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   return Object.fromEntries(
@@ -115,7 +108,7 @@ export default function MarchMadnessPage() {
   const [mobileTournamentView, setMobileTournamentView] =
     useState<MobileTournamentView>("games");
   const [liveUpdateStatus, setLiveUpdateStatus] =
-    useState<LiveUpdateStatus>("connecting");
+    useState<LiveUpdateState>("connecting");
   const refreshInFlightRef = useRef(false);
   const pendingRefreshRef = useRef<RefreshRequest | null>(null);
   const liveRefreshTimerRef = useRef<number | null>(null);
@@ -640,19 +633,7 @@ export default function MarchMadnessPage() {
         : new Map<string, number>(),
     [model],
   );
-  const liveStatusLabel: Record<LiveUpdateStatus, string> = {
-    connecting: "Connecting live updates\u2026",
-    connected: "Live updates connected",
-    updating: "Updating scores\u2026",
-    reconnecting: "Reconnecting live updates\u2026",
-    offline: "Waiting for connection\u2026",
-  };
-  const liveStatusClass =
-    liveUpdateStatus === "connected"
-      ? styles.liveConnected
-      : liveUpdateStatus === "updating"
-        ? styles.liveUpdating
-        : styles.liveReconnecting;
+  const visibleLiveStatus = refreshing ? "updating" : liveUpdateStatus;
   async function signOut(scope: AccountSignOutScope) {
     const result = await supabase?.auth.signOut({ scope });
     if (result?.error) throw result.error;
@@ -871,8 +852,7 @@ export default function MarchMadnessPage() {
               currentUserId={userId}
               paymentStatusByBracket={paymentStatusByBracket}
               lastUpdated={lastUpdated}
-              liveStatusLabel={liveStatusLabel[liveUpdateStatus]}
-              liveUpdateStatus={liveUpdateStatus}
+              liveUpdateStatus={visibleLiveStatus}
               refreshing={refreshing}
               onRefresh={() => void requestRefresh("dashboard")}
               onViewBracket={preTournamentMode ? undefined : openMobileStandingBracket}
@@ -924,14 +904,7 @@ export default function MarchMadnessPage() {
             headingLabel="FAMILY STANDINGS"
             updateDetails={
               <>
-                <span
-                  className={`${styles.liveStatus} ${liveStatusClass}`}
-                  role="status"
-                  aria-live="polite"
-                >
-                  <i aria-hidden="true" />
-                  {liveStatusLabel[liveUpdateStatus]}
-                </span>
+                <LiveUpdateStatus state={visibleLiveStatus} />
                 {lastUpdated && (
                   <span className={styles.updatedAt}>
                     Updated{" "}
@@ -944,20 +917,11 @@ export default function MarchMadnessPage() {
               </>
             }
             refreshAction={
-              <button
-                type="button"
+              <LiveRefreshButton
                 className={styles.leaderboardRefreshButton}
-                onClick={() => void requestRefresh("dashboard")}
-                disabled={refreshing}
-                aria-label="Refresh tournament data"
-                title="Refresh tournament data"
-              >
-                <RefreshCw
-                  className={refreshing ? styles.spinner : ""}
-                  size={15}
-                  aria-hidden="true"
-                />
-              </button>
+                onRefresh={() => void requestRefresh("dashboard")}
+                refreshing={refreshing}
+              />
             }
             actions={
               <button

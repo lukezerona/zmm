@@ -250,6 +250,8 @@
 }
 .overviewContent .practiceNotice { width: 100%; }
 .content .gameDay { width: 100%; margin: 0 0 14px; }
+.gameDayActions { display: flex; align-items: center; gap: 8px; }
+.gameDayRefresh, .gameDayLiveStatus { display: none; }
 .gameDay .gameDayTrack > article { flex-basis: min(310px, 84%); }
 .gameDay .gameDayTrack .resultScoreRow[data-seeded] {
   grid-template-columns: 18px minmax(0, 1fr) auto;
@@ -289,6 +291,30 @@
 }
 
 @media (max-width: 760px) {
+  .gameDayRefresh {
+    display: inline-grid;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    padding: 0;
+    place-items: center;
+    border: 1px solid #1d3d50;
+    border-radius: 9px;
+    color: #9ab0bf;
+    background: #07121a;
+    cursor: pointer;
+  }
+
+  .gameDayRefresh:disabled { cursor: default; }
+
+  .gameDayLiveStatus {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px 6px;
+  }
+
   .gameDay .peekingGameDayTrack {
     grid-auto-columns: 100%;
   }

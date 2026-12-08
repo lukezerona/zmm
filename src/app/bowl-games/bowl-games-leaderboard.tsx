@@ -1,6 +1,7 @@
 "use client";
 
-import { CircleX, PanelRightClose, Printer, RefreshCw, Trophy } from "lucide-react";
+import { CircleX, PanelRightClose, Printer, Trophy } from "lucide-react";
+import { LiveRefreshButton, LiveUpdateStatus, type LiveUpdateState } from "@/components/live-update-status";
 import { useMemo } from "react";
 import { ZBOWL_BUY_IN, type buildZBowlLeaderboard } from "@/lib/zbowl";
 import { LeaderboardRank } from "../zmm/leaderboard-rank";
@@ -66,7 +67,7 @@ function formatPrize(row: Row) {
 }
 
 export function BowlGamesLeaderboard({
-  headingLabel, seasonYear, rows, selected, locked, onSelect, hidden, onHide, onRefresh, refreshing, refreshFailed, updatedAt,
+  headingLabel, seasonYear, rows, selected, locked, onSelect, hidden, onHide, onRefresh, liveUpdateState, updatedAt,
   showPaymentStatus, viewerUsername,
 }: {
   headingLabel: string;
@@ -78,8 +79,7 @@ export function BowlGamesLeaderboard({
   hidden: boolean;
   onHide: () => void;
   onRefresh?: () => void;
-  refreshing: boolean;
-  refreshFailed: boolean;
+  liveUpdateState: LiveUpdateState;
   updatedAt: Date;
   showPaymentStatus: boolean;
   viewerUsername?: string;
@@ -120,16 +120,10 @@ export function BowlGamesLeaderboard({
               {onRefresh && (
                 <div className={zmm.leaderboardLiveControls}>
                   <div className={`${zmm.updateDetails} ${styles.standingsUpdate}`}>
-                    {refreshFailed || refreshing ? (
-                      <span className={zmm.updatedAt} role="status">{refreshing ? "Refreshing…" : "Couldn’t refresh"}</span>
-                    ) : (
-                      <span className={zmm.updatedAt}>Updated <time dateTime={updatedAt.toISOString()}>{UPDATE_TIME_FORMATTER.format(updatedAt)}</time></span>
-                    )}
+                    <LiveUpdateStatus state={liveUpdateState} />
+                    <span className={zmm.updatedAt}>Updated <time dateTime={updatedAt.toISOString()}>{UPDATE_TIME_FORMATTER.format(updatedAt)}</time></span>
                   </div>
-                  <button type="button" className={zmm.leaderboardRefreshButton} onClick={onRefresh} disabled={refreshing}
-                    aria-label="Refresh tournament data" title="Refresh tournament data">
-                    <RefreshCw size={15} className={refreshing ? zmm.spinner : undefined} aria-hidden="true" />
-                  </button>
+                  <LiveRefreshButton className={zmm.leaderboardRefreshButton} onRefresh={onRefresh} refreshing={liveUpdateState === "updating"} />
                 </div>
               )}
               <div className={`${zmm.leaderboardActions} ${styles.standingsActions}`}>

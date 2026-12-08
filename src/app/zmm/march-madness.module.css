@@ -822,7 +822,7 @@
   }
 
   .desktopGameDayHeading h2 {
-    font-size: 36px;
+    font-size: 30px;
     line-height: 1.1;
   }
 }
@@ -1033,39 +1033,6 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 4px;
-}
-
-.liveStatus {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #7f9aaa;
-  font-size: 10px;
-  font-weight: 750;
-}
-
-.liveStatus i {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: currentColor;
-}
-
-.liveConnected {
-  color: #45d59b;
-}
-
-.liveUpdating {
-  color: #31baff;
-}
-
-.liveUpdating i,
-.liveReconnecting i {
-  animation: pulse 1.2s ease-in-out infinite;
-}
-
-.liveReconnecting {
-  color: #e2a84a;
 }
 
 .updated button {
@@ -2460,6 +2427,13 @@
 
   .leaderboardInlineToolbar .leaderboardLiveControls {
     grid-area: 2 / 1 / 3 / 3;
+    gap: 4px;
+  }
+
+  .leaderboardLiveControls .updateDetails {
+    min-width: 0;
+    align-items: flex-end;
+    text-align: end;
   }
 
   .leaderboardArchiveToolbar .leaderboardActions {
@@ -2682,11 +2656,6 @@
     margin-top: 10px;
     padding-bottom: 12px;
     border-bottom: 1px solid rgba(57, 140, 184, 0.17);
-  }
-
-  .mobileLiveUpdateRow > span:last-child {
-    color: #668291;
-    font-size: 10px;
   }
 
   .mobileGameSection {
@@ -3103,13 +3072,6 @@
   .mobileTournamentRoundSteps .mobileTournamentRoundStepActive {
     background: #35bfff;
     box-shadow: 0 0 10px rgba(53, 191, 255, 0.35);
-  }
-
-  .mobileTournamentSwipeHint {
-    margin: 5px 0 13px;
-    color: #557482;
-    font-size: 10px;
-    text-align: center;
   }
 
   .mobileTournamentRegionList {

@@ -439,10 +439,6 @@ export function MobileTournamentBracket({
         ))}
       </div>
 
-      <p className={styles.mobileTournamentSwipeHint}>
-        Swipe left or right to change rounds
-      </p>
-
       <div
         className={[
           bracketStyles.mobileRoundViewport,

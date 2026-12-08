@@ -2,6 +2,7 @@
 
 import { ZmmHeaderBrand } from "@/components/game-branding";
 import { GameLoadingScreen } from "@/components/game-loading-screen";
+import { LiveRefreshButton, LiveUpdateStatus } from "@/components/live-update-status";
 import { getCommissionerHref, getMarchMadnessHistoryPath, getMarchMadnessSpreadsheetPath, MARCH_MADNESS_PATH, MARCH_MADNESS_PICKS_PATH } from "@/lib/tournament-navigation";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -11,7 +12,6 @@ import {
   Crown,
   Medal,
   Printer,
-  RefreshCw,
   ShieldCheck,
   Trophy,
 } from "lucide-react";
@@ -35,6 +35,8 @@ import {
 } from "../../bracket/bracket-utils";
 import { AccountMenu, type AccountSignOutScope } from "../account-menu";
 import headerStyles from "../march-madness.module.css";
+import { OverflowName } from "../overflow-name";
+import { useMobileTournamentViewport } from "../use-mobile-tournament-viewport";
 import {
   PoolBracket,
   PoolProfile,
@@ -133,6 +135,7 @@ function SpreadsheetRoute() {
 
 function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | null }) {
   const router = useRouter();
+  const isMobile = useMobileTournamentViewport();
   const [userId, setUserId] = useState("");
   const [isCommissioner, setIsCommissioner] = useState(false);
   const [profile, setProfile] = useState<PoolProfile | null>(null);
@@ -142,6 +145,7 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
   const [model, setModel] = useState<TournamentModel | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [error, setError] = useState("");
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [historySeasonYear, setHistorySeasonYear] = useState<number | null>(
@@ -155,6 +159,7 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
   const [rainManTiebreaker, setRainManTiebreaker] = useState("");
   const [printingSpreadsheet, setPrintingSpreadsheet] = useState(false);
   const mountedRef = useRef(true);
+  const refreshRequestRef = useRef<Promise<boolean> | null>(null);
   const refreshTimerRef = useRef<number | null>(null);
   const seasonYearRef = useRef<number | null>(null);
   const historySeasonYearRef = useRef<number | null>(null);
@@ -473,15 +478,24 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
   }, [loadSpreadsheet, router]);
 
   const runRefresh = useCallback(
-    async (fullRefresh = false) => {
+    (fullRefresh = false) => {
+      if (refreshRequestRef.current) return refreshRequestRef.current;
       if (mountedRef.current) setRefreshing(true);
-      try {
-        return fullRefresh
-          ? await loadSpreadsheet()
-          : await refreshGames();
-      } finally {
-        if (mountedRef.current) setRefreshing(false);
-      }
+      const request = (fullRefresh ? loadSpreadsheet() : refreshGames())
+        .catch((err) => {
+          console.error("[spreadsheet] Refresh failed", err);
+          return false;
+        })
+        .then((succeeded) => {
+          if (mountedRef.current) setRefreshFailed(!succeeded);
+          return succeeded;
+        })
+        .finally(() => {
+          refreshRequestRef.current = null;
+          if (mountedRef.current) setRefreshing(false);
+        });
+      refreshRequestRef.current = request;
+      return request;
     },
     [loadSpreadsheet, refreshGames],
   );
@@ -897,14 +911,11 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
                 <span><i className={styles.incorrectKey} />Incorrect</span>
                 <span><i className={styles.pendingKey} />Pending</span>
               </div>
-              <div className={styles.refreshStatus} aria-live="polite">
-                <strong>
-                  {refreshing
-                    ? "Updating…"
-                    : historySeasonYear === null
-                      ? "Live updates connected"
-                      : "Archived results"}
-                </strong>
+              <div className={styles.refreshStatus}>
+                <LiveUpdateStatus state={
+                  refreshing ? "updating" : refreshFailed ? "failed" :
+                    historySeasonYear === null ? "connected" : "archived"
+                } />
                 {lastUpdated && (
                   <span>
                     Updated{" "}
@@ -915,20 +926,13 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
                   </span>
                 )}
               </div>
-              <button
+              <LiveRefreshButton
                 className={styles.refreshButton}
-                type="button"
-                aria-label="Refresh"
-                onClick={() => void runRefresh(true)}
-                disabled={refreshing}
-              >
-                <RefreshCw
-                  className={refreshing ? styles.spinner : undefined}
-                  size={14}
-                  aria-hidden="true"
-                />
-                <span className={styles.actionLabel}>Refresh</span>
-              </button>
+                label="Refresh"
+                size={14}
+                onRefresh={() => void runRefresh(true)}
+                refreshing={refreshing}
+              />
             </div>
           </div>
         </div>
@@ -1234,16 +1238,20 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
                                 : "Load this bracket’s picks"}
                               onClick={() => toggleRainManBracket(row.bracketId)}
                             >
-                              {row.displayName}
+                              {isMobile ? row.displayName : <OverflowName text={row.displayName} tabStop={false} />}
                             </button>
-                          ) : (
+                          ) : isMobile ? (
                             <span className={styles.participantDisplayName}>{row.displayName}</span>
+                          ) : (
+                            <OverflowName text={row.displayName} />
                           )}
                           {isCurrentUser && (
                             <span className={styles.youBadge}>You</span>
                           )}
                         </strong>
-                        {row.username && <span>@{row.username}</span>}
+                        {row.username && (
+                          <span>{isMobile ? `@${row.username}` : <OverflowName text={`@${row.username}`} />}</span>
+                        )}
                         <div className={styles.mobileParticipantStats}>
                           <span>
                             Rank{" "}

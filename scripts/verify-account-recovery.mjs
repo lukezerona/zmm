@@ -1465,6 +1465,7 @@ test("commissioner headers retain the sport's Central and Return links and sign 
   const { CommissionerPanel } = load("src/app/commissioner/commissioner-panel.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "../zmm/overflow-name": { OverflowName: "overflow-name" },
+    "@/components/live-update-status": { LiveRefreshButton: "live-refresh", LiveUpdateStatus: "live-status" },
     "next/image": { default: "image" },
     "next/link": { default: "link" },
     "next/navigation": { useRouter: () => ({ replace: (path) => redirects.push(path), refresh() {} }) },
@@ -1501,6 +1502,7 @@ test("both commissioner screens suggest matches as you type and still require co
     const router = { replace() {}, refresh() {} };
     const ui = renderWithHooks("src/app/commissioner/commissioner-panel.tsx", {
       "../zmm/overflow-name": { OverflowName: "overflow-name" },
+      "@/components/live-update-status": { LiveRefreshButton: "live-refresh", LiveUpdateStatus: "live-status" },
       "next/link": { default: "link" },
       "next/navigation": { useRouter: () => router },
       "@/lib/supabase": { supabase: { auth: {

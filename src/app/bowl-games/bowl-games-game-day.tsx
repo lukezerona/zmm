@@ -2,6 +2,7 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { LiveRefreshButton, LiveUpdateStatus, type LiveUpdateState } from "@/components/live-update-status";
 import { getZBowlNamedPlayoffRound, selectZBowlGameDay, type deriveZBowlBoard } from "@/lib/zbowl";
 import { GameDayDate } from "../zmm/game-day-date";
 import zmm from "../zmm/march-madness.module.css";
@@ -10,7 +11,13 @@ import styles from "./bowl-games.module.css";
 
 type Matchup = ReturnType<typeof deriveZBowlBoard>["board"][number];
 
-export function BowlGamesGameDay({ matchups, entryCutoff }: { matchups: Matchup[]; entryCutoff?: ReactNode }) {
+export function BowlGamesGameDay({ matchups, entryCutoff, liveUpdateState, lastUpdated, onRefresh }: {
+  matchups: Matchup[];
+  entryCutoff?: ReactNode;
+  liveUpdateState: LiveUpdateState;
+  lastUpdated: Date;
+  onRefresh: () => void;
+}) {
   const [now, setNow] = useState(() => Date.now());
   const track = useRef<HTMLDivElement>(null);
   const day = useMemo(() => selectZBowlGameDay(matchups.map(({ game }) => game), now), [matchups, now]);
@@ -49,13 +56,22 @@ export function BowlGamesGameDay({ matchups, entryCutoff }: { matchups: Matchup[
           <GameDayDate id="zbowl-game-day" label={day.label} />
           {entryCutoff}
         </div>
-        <div className={zmm.desktopGameDayControls}>
-          <span>{day.games.length} {day.games.length === 1 ? "game" : "games"}</span>
-          {day.games.length > 1 && <>
-            <button type="button" aria-label="Show earlier games" onClick={() => scroll(-1)}><ChevronLeft size={19} aria-hidden="true" /></button>
-            <button type="button" aria-label="Show later games" onClick={() => scroll(1)}><ChevronRight size={19} aria-hidden="true" /></button>
-          </>}
+        <div className={styles.gameDayActions}>
+          <div className={zmm.desktopGameDayControls}>
+            <span>{day.games.length} {day.games.length === 1 ? "game" : "games"}</span>
+            {day.games.length > 1 && <>
+              <button type="button" aria-label="Show earlier games" onClick={() => scroll(-1)}><ChevronLeft size={19} aria-hidden="true" /></button>
+              <button type="button" aria-label="Show later games" onClick={() => scroll(1)}><ChevronRight size={19} aria-hidden="true" /></button>
+            </>}
+          </div>
+          <LiveRefreshButton className={styles.gameDayRefresh} onRefresh={onRefresh} refreshing={liveUpdateState === "updating"} size={18} />
         </div>
+      </div>
+      <div className={styles.gameDayLiveStatus}>
+        <LiveUpdateStatus state={liveUpdateState} />
+        <span className={zmm.updatedAt}>
+          Updated {lastUpdated.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+        </span>
       </div>
       {day.games.length > 0 ? (
         <div

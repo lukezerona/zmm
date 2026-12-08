@@ -2,7 +2,8 @@
 
 import { GameDayDate } from "./game-day-date";
 
-import { ChevronRight, Radio, RefreshCw, Trophy } from "lucide-react";
+import { LiveRefreshButton, LiveUpdateStatus, type LiveUpdateState } from "@/components/live-update-status";
+import { ChevronRight, Radio, Trophy } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { TournamentModel } from "../bracket/bracket-types";
 import type { MarchMadnessGameDay } from "./game-day";
@@ -13,13 +14,6 @@ import {
 } from "./tournament-bracket-canvas";
 import { LeaderboardEntry, TournamentGame } from "./tournament-types";
 import styles from "./march-madness.module.css";
-
-type LiveUpdateStatus =
-  | "connecting"
-  | "connected"
-  | "updating"
-  | "reconnecting"
-  | "offline";
 
 function StandingPreviewRow({
   entry,
@@ -125,7 +119,6 @@ export function MobileTournamentOverview({
   currentUserId,
   paymentStatusByBracket,
   lastUpdated,
-  liveStatusLabel,
   liveUpdateStatus,
   refreshing,
   onRefresh,
@@ -140,8 +133,7 @@ export function MobileTournamentOverview({
   currentUserId: string;
   paymentStatusByBracket: ReadonlyMap<string, boolean>;
   lastUpdated: Date | null;
-  liveStatusLabel: string;
-  liveUpdateStatus: LiveUpdateStatus;
+  liveUpdateStatus: LiveUpdateState;
   refreshing: boolean;
   onRefresh: () => void;
   onViewBracket?: (id: string) => void;
@@ -149,17 +141,9 @@ export function MobileTournamentOverview({
 }) {
   const teamOrder = useMemo(() => buildMasterTeamOrder(model), [model]);
   const topRows = leaderboardRows.slice(0, 3);
-  const pinnedUserRow = leaderboardRows.find(
-    (entry) =>
-      entry.ownerUserId === currentUserId &&
-      !topRows.some((topEntry) => topEntry.bracketId === entry.bracketId),
-  );
-  const statusClass =
-    liveUpdateStatus === "connected"
-      ? styles.liveConnected
-      : liveUpdateStatus === "updating"
-        ? styles.liveUpdating
-        : styles.liveReconnecting;
+  const yourRows = currentUserId
+    ? leaderboardRows.filter((entry) => entry.ownerUserId === currentUserId)
+    : [];
   const hasGames = gameDay.games.length > 0;
 
   return (
@@ -170,31 +154,13 @@ export function MobileTournamentOverview({
             <GameDayDate as="h1" label={gameDay.label} />
             {entryCutoff}
           </div>
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={refreshing}
-            aria-label="Refresh tournament data"
-          >
-            <RefreshCw
-              className={refreshing ? styles.spinner : ""}
-              size={18}
-              aria-hidden="true"
-            />
-          </button>
+          <LiveRefreshButton onRefresh={onRefresh} refreshing={refreshing} size={18} />
         </div>
 
         <div className={styles.mobileLiveUpdateRow}>
-          <span
-            className={`${styles.liveStatus} ${statusClass}`}
-            role="status"
-            aria-live="polite"
-          >
-            <i aria-hidden="true" />
-            {liveStatusLabel}
-          </span>
+          <LiveUpdateStatus state={liveUpdateStatus} />
           {lastUpdated && (
-            <span>
+            <span className={styles.updatedAt}>
               Updated{" "}
               {lastUpdated.toLocaleTimeString([], {
                 hour: "numeric",
@@ -241,17 +207,20 @@ export function MobileTournamentOverview({
               onViewBracket={onViewBracket}
             />
           ))}
-          {pinnedUserRow && (
+          {yourRows.length > 0 && (
             <>
               <div className={styles.mobileStandingDivider}>
-                <span>Your best bracket</span>
+                <span>Your brackets</span>
               </div>
-              <StandingPreviewRow
-                entry={pinnedUserRow}
-                currentUserId={currentUserId}
-                paymentStatusByBracket={paymentStatusByBracket}
-                onViewBracket={onViewBracket}
-              />
+              {yourRows.map((entry) => (
+                <StandingPreviewRow
+                  key={entry.bracketId}
+                  entry={entry}
+                  currentUserId={currentUserId}
+                  paymentStatusByBracket={paymentStatusByBracket}
+                  onViewBracket={onViewBracket}
+                />
+              ))}
             </>
           )}
         </div>

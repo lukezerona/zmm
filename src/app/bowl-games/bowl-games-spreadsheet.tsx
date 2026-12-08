@@ -1,6 +1,7 @@
 "use client";
 
-import { CloudRain, Crown, Medal, Printer, RefreshCw, Trophy } from "lucide-react";
+import { CloudRain, Crown, Medal, Printer, Trophy } from "lucide-react";
+import { LiveRefreshButton, LiveUpdateStatus, type LiveUpdateState } from "@/components/live-update-status";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -8,6 +9,7 @@ import { flushSync } from "react-dom";
 import { getBowlSpreadsheetPath } from "@/lib/tournament-navigation";
 import { buildZBowlLeaderboard, deriveZBowlResults, isKnownZBowlTeam, zbowlMaxPoints, zbowlRoundPoints,
   type ZBowlGame, type ZBowlPicks, type ZBowlSeason, type ZBowlStandings, type ZBowlTeam } from "@/lib/zbowl";
+import { OverflowName } from "../zmm/overflow-name";
 import { useMobileTournamentViewport } from "../zmm/use-mobile-tournament-viewport";
 import styles from "../zmm/spreadsheet/spreadsheet.module.css";
 import { BowlResultCard } from "./bowl-games-result-card";
@@ -35,11 +37,12 @@ function SheetMetrics({ points, max, tiebreaker }: { points: number; max: number
 }
 
 export function BowlGamesSpreadsheet({ season, games, standings, rows, archives, isArchive, currentSpreadsheetAvailable,
-  lastUpdated, refreshing, refreshFailed, onRefresh }: {
+  lastUpdated, liveUpdateState, onRefresh }: {
   season: ZBowlSeason; games: ZBowlGame[]; standings: ZBowlStandings; rows: Row[];
   archives: ZBowlSeason[]; isArchive: boolean; currentSpreadsheetAvailable: boolean;
-  lastUpdated: Date; refreshing: boolean; refreshFailed: boolean; onRefresh: () => Promise<void>;
+  lastUpdated: Date; liveUpdateState: LiveUpdateState; onRefresh: () => Promise<void>;
 }) {
+  const refreshing = liveUpdateState === "updating";
   const router = useRouter();
   const isMobile = useMobileTournamentViewport();
   const [rainManEnabled, setRainManEnabled] = useState(false);
@@ -149,13 +152,11 @@ export function BowlGamesSpreadsheet({ season, games, standings, rows, archives,
             <div className={styles.legend} aria-label="Pick result legend">
               <span><i className={styles.correctKey} />Correct</span><span><i className={styles.incorrectKey} />Incorrect</span><span><i className={styles.pendingKey} />Pending</span>
             </div>
-            <div className={styles.refreshStatus} aria-live="polite">
-              <strong>{refreshing ? "Updating…" : refreshFailed ? "Couldn’t refresh" : isArchive || championship?.status === "final" ? "Final results" : "Live updates"}</strong>
+            <div className={styles.refreshStatus}>
+              <LiveUpdateStatus state={liveUpdateState} />
               <span>Updated {timeLabel.format(lastUpdated)}</span>
             </div>
-            <button type="button" className={styles.refreshButton} aria-label="Refresh" title="Refresh" disabled={refreshing} onClick={() => void onRefresh()}>
-              <RefreshCw size={14} aria-hidden="true" className={refreshing ? styles.spinner : undefined} /><span className={styles.actionLabel}>Refresh</span>
-            </button>
+            <LiveRefreshButton className={styles.refreshButton} label="Refresh" size={14} refreshing={refreshing} onRefresh={() => void onRefresh()} />
           </div>
         </div>
       </div>
@@ -230,11 +231,15 @@ export function BowlGamesSpreadsheet({ season, games, standings, rows, archives,
                     <div className={styles.participant}>
                       <strong>
                         {rainMan ? <button type="button" className={styles.rainManBracketName} aria-pressed={source === row.id}
-                          title={source === row.id ? "Clear these predictions" : "Load this bracket’s picks"} onClick={() => toggleSource(row.id)}>{row.displayName}</button>
-                          : <span className={styles.participantDisplayName}>{row.displayName}</span>}
+                          title={source === row.id ? "Clear these predictions" : "Load this bracket’s picks"} onClick={() => toggleSource(row.id)}>
+                          {isMobile ? row.displayName : <OverflowName text={row.displayName} tabStop={false} />}
+                        </button> : isMobile ? <span className={styles.participantDisplayName}>{row.displayName}</span>
+                          : <OverflowName text={row.displayName} />}
                         {row.isMine && <span className={styles.youBadge}>You</span>}
                       </strong>
-                      {entry?.username && <span title={`@${entry.username}`}>@{entry.username}</span>}
+                      {entry?.username && <span title={`@${entry.username}`}>
+                        {isMobile ? `@${entry.username}` : <OverflowName text={`@${entry.username}`} />}
+                      </span>}
                       <div className={styles.mobileParticipantStats}>
                         <span>Rank <Place rank={row.rank} mobile /></span><span>Points <b>{row.points}</b></span>
                         <span>Max <b>{row.maxPoints}</b></span><span>Tiebreak <b>{row.tiebreaker ?? "—"}</b></span>
