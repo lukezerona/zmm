@@ -70,13 +70,19 @@ async function invokeLaunch(
   }
 }
 
+function launchPool(request: Request) {
+  return new URL(request.url).searchParams.get("pool") ?? "zmm";
+}
+
 export async function GET(request: Request) {
   if (!isServerAuthConfigured()) {
     return jsonError("Commissioner tools are temporarily unavailable.", 503);
   }
   const authorization = await authorizeCommissioner(request);
   if (authorization.response) return authorization.response;
-  return invokeLaunch({ mode: "status" });
+  const pool = launchPool(request);
+  if (pool !== "zmm" && pool !== "z-bowl") return jsonError("Unknown tournament.", 400);
+  return invokeLaunch({ mode: "status", pool });
 }
 
 export async function POST(request: Request) {
@@ -85,8 +91,15 @@ export async function POST(request: Request) {
   }
   const authorization = await authorizeCommissioner(request);
   if (authorization.response) return authorization.response;
+  const pool = launchPool(request);
+  if (pool !== "zmm" && pool !== "z-bowl") return jsonError("Unknown tournament.", 400);
+  const body: { approvalToken?: unknown } | null = pool === "z-bowl"
+    ? await request.json().catch(() => null)
+    : null;
   return invokeLaunch({
     mode: "send",
+    pool,
     approvedBy: authorization.user.id,
+    ...(pool === "z-bowl" ? { approvalToken: body?.approvalToken } : {}),
   });
 }

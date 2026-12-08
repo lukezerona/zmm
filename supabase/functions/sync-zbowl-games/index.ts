@@ -2,6 +2,7 @@ import "@supabase/functions-js/edge-runtime.d.ts";
 import { withSupabase } from "@supabase/server";
 import { automaticScoreboardDays, buildSchedule, dayRange, easternDay, fetchScoreboards, mapLimited, scoreboardChanges, type Game } from "./scoreboard.ts";
 import { buildOfficialCfpMap, discoveryScoreboardDays, discoverySeason, loadOfficialBracket } from "./discovery.ts";
+import { maybeAlertBowlSync } from "./email-alert.ts";
 
 const response = (body: object, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const cleanKey = (value: unknown) => typeof value === "string" && /^[a-z0-9-]{1,64}$/.test(value) ? value : "";
@@ -14,6 +15,7 @@ const handler = {
     if (!input || typeof input !== "object" || Array.isArray(input)) return response({ error: "Invalid JSON request." }, 400);
     const mode = input.mode ?? "auto";
     if (!["load", "sync", "auto", "discover"].includes(mode)) return response({ error: "Unknown mode." }, 400);
+    let activeKey = cleanKey(input.seasonKey);
 
     async function readGames(key: string): Promise<Game[]> {
       const result = await admin.from("zbowl_games").select("*").eq("season_key", key);
@@ -54,6 +56,7 @@ const handler = {
         const official = await loadOfficialBracket(year);
         if (!official) return response({ mode, year, state: "waiting-for-cfp-bracket" });
         const seasonKey = `${year}-espn`;
+        activeKey = seasonKey;
         const feed = await fetchScoreboards(discoveryScoreboardDays(year), loadDay);
         const events = new Map([...feed].filter(([, event]) => event.seasonYear === year));
         let schedule: Game[];
@@ -82,6 +85,7 @@ const handler = {
         const active = await admin.rpc("get_zbowl_espn_season", { p_now: now.toISOString() });
         if (active.error) throw active.error;
         if (!active.data) return response({ mode, state: "offseason", days: 0, matched: 0, updated: 0 });
+        activeKey = active.data;
         const games = await readGames(active.data);
         const days = automaticScoreboardDays(games, now);
         if (!days.length) return response({ mode, state: "no-games-today", season: active.data, days: 0, matched: 0, updated: 0 });
@@ -136,6 +140,11 @@ const handler = {
     } catch (error) {
       const detail = error instanceof Error ? error.message : String((error as { message?: string })?.message ?? error);
       console.error("Z-Bowl ESPN sync failed:", mode, detail);
+      try {
+        await maybeAlertBowlSync(admin, { mode, seasonKey: activeKey, detail, dryRun: input.dryRun === true });
+      } catch (alertError) {
+        console.error("Z-Bowl commissioner alert could not be delivered:", alertError instanceof Error ? alertError.message : alertError);
+      }
       return response({ error: detail }, 502);
     }
   }),

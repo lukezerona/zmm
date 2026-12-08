@@ -1,5 +1,6 @@
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { withSupabase } from "@supabase/server";
+import { BOWL_BRAND, bowlDeliveryEnabled, eligibleBowlGames, loadBowlGames, loadOfficialBowlSeason } from "../_shared/zbowl-communications.ts";
 
 const BREVO_EMAIL_URL = "https://api.brevo.com/v3/smtp/email";
 const DEFAULT_APP_URL = "https://zeronagames.vercel.app";
@@ -17,11 +18,12 @@ type ReminderVariant = ReminderStage | "not-started";
 type RequestBody = {
   mode?: "run" | "preview";
   stage?: ReminderVariant;
+  pool?: "zmm" | "z-bowl";
 };
 type JsonRecord = Record<string, unknown>;
 type BracketRow = {
   id: string;
-  user_id: string;
+  user_id: string | null;
   display_name: string;
   picks: JsonRecord | null;
   tiebreaker_total: number | string | null;
@@ -70,10 +72,10 @@ function truncate(value: string, length = 2_000): string {
   return value.length > length ? `${value.slice(0, length)}...` : value;
 }
 
-function completedPickCount(picks: JsonRecord | null): number {
+function completedPickCount(picks: JsonRecord | null, expected?: ReadonlySet<string>): number {
   if (!picks) return 0;
-  return Object.values(picks).filter((pick) =>
-    typeof pick === "string" && pick.trim().length > 0
+  return Object.entries(picks).filter(([key, pick]) =>
+    (!expected || expected.has(key)) && typeof pick === "string" && pick.trim().length > 0
   ).length;
 }
 
@@ -213,19 +215,19 @@ function formatDeadline(deadline: Date): string {
   }).format(deadline);
 }
 
-function contentForStage(stage: ReminderVariant) {
+function contentForStage(stage: ReminderVariant, short: string, name: string, requiredPicks: number) {
   if (stage === "not-started") {
     return {
-      subject: "Still time to start your ZMM bracket",
+      subject: `Still time to start your ${short} bracket`,
       eyebrow: "ENTRY DEADLINE REMINDER",
       heading: "You haven’t started a bracket yet",
       message:
-        "There’s still time to join this year’s Zerona March Madness. Sign in, make all 63 picks, enter your championship total-points tiebreaker, and save before entries lock.",
+        `There’s still time to join this year’s ${name}. Sign in, make all ${requiredPicks} picks, enter your championship total-points tiebreaker, and save before entries lock.`,
     };
   }
   if (stage === "early") {
     return {
-      subject: "Your ZMM brackets still need picks",
+      subject: `Your ${short} brackets still need picks`,
       eyebrow: "BRACKET CHECK",
       heading: "You're not finished yet",
       message:
@@ -234,7 +236,7 @@ function contentForStage(stage: ReminderVariant) {
   }
   if (stage === "tomorrow") {
     return {
-      subject: "ZMM brackets lock tomorrow",
+      subject: `${short} brackets lock tomorrow`,
       eyebrow: "LOCKS TOMORROW",
       heading: "Your brackets still need attention",
       message:
@@ -242,7 +244,7 @@ function contentForStage(stage: ReminderVariant) {
     };
   }
   return {
-    subject: "Final reminder: ZMM brackets lock today",
+    subject: `Final reminder: ${short} brackets lock today`,
     eyebrow: "FINAL REMINDER",
     heading: "Brackets lock today",
     message:
@@ -255,27 +257,33 @@ function renderReminderEmail(input: {
   username: string;
   deadline: Date;
   brackets: IncompleteBracket[];
+  bowl?: boolean;
+  requiredPicks?: number;
 }): EmailContent {
-  const copy = contentForStage(input.stage);
+  const short = input.bowl ? BOWL_BRAND.short : "ZMM";
+  const name = input.bowl ? BOWL_BRAND.name : "Zerona March Madness";
+  const requiredPicks = input.requiredPicks ?? REQUIRED_PICKS;
+  const copy = contentForStage(input.stage, short, name, requiredPicks);
   const notStarted = input.stage === "not-started";
   const actionLabel = notStarted ? "Start your bracket" : "Finish your brackets";
   const reason = notStarted
-    ? "This reminder was sent because your ZMM account doesn’t have a bracket for this tournament yet."
-    : "This reminder was sent because at least one bracket on your ZMM account is incomplete.";
+    ? `This reminder was sent because your ${short} account doesn’t have a bracket for this tournament yet.`
+    : `This reminder was sent because at least one bracket on your ${short} account is incomplete.`;
   const appUrl = env("ZMM_APP_URL") || DEFAULT_APP_URL;
-  const bracketUrl = `${appUrl.replace(/\/$/, "")}/march-madness-selection`;
-  const logoUrl = env("ZMM_LOGO_URL") || DEFAULT_LOGO_URL;
+  const bracketUrl = `${appUrl.replace(/\/$/, "")}${input.bowl ? BOWL_BRAND.picks : "/march-madness-selection"}`;
+  const logoUrl = input.bowl ? env("ZBOWL_LOGO_URL") || new URL(BOWL_BRAND.logo, DEFAULT_APP_URL).href
+    : env("ZMM_LOGO_URL") || DEFAULT_LOGO_URL;
   const deadlineText = formatDeadline(input.deadline);
   const bracketLines = input.brackets.map((bracket) => {
-    const missing = REQUIRED_PICKS - bracket.completedPicks;
-    const pickText = `${bracket.completedPicks} of ${REQUIRED_PICKS} picks`;
+    const missing = requiredPicks - bracket.completedPicks;
+    const pickText = `${bracket.completedPicks} of ${requiredPicks} picks`;
     const tiebreakerText = bracket.needsTiebreaker
       ? "total points missing"
       : "total points complete";
     return `${bracket.name}: ${pickText} (${missing} left), ${tiebreakerText}`;
   });
   const rows = input.brackets.map((bracket) => {
-    const pickColor = bracket.completedPicks === REQUIRED_PICKS
+    const pickColor = bracket.completedPicks === requiredPicks
       ? "#56e6a5"
       : "#f7fbfd";
     const tiebreaker = bracket.needsTiebreaker
@@ -286,7 +294,7 @@ function renderReminderEmail(input: {
         <td style="padding:15px 16px;border-bottom:1px solid #16384d;">
           <div style="font-size:16px;font-weight:700;color:#f7fbfd;">${escapeHtml(bracket.name)}</div>
           <div style="margin-top:5px;font-size:14px;line-height:1.5;color:#91a9b8;">
-            <span style="color:${pickColor};">${bracket.completedPicks} of ${REQUIRED_PICKS} picks</span>
+            <span style="color:${pickColor};">${bracket.completedPicks} of ${requiredPicks} picks</span>
             &nbsp;&bull;&nbsp; ${tiebreaker}
           </div>
         </td>
@@ -304,7 +312,7 @@ function renderReminderEmail(input: {
     `Entries lock ${deadlineText}.`,
     `${actionLabel}: ${bracketUrl}`,
     "",
-    "Zerona March Madness",
+    name,
   ].join("\n");
 
   const htmlContent = `<!doctype html>
@@ -316,7 +324,7 @@ function renderReminderEmail(input: {
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:620px;background:#061722;border:1px solid #16445f;border-top:5px solid #16a9eb;border-radius:18px;">
           <tr><td style="padding:34px;">
             <div style="text-align:center;margin-bottom:24px;">
-              <img src="${escapeHtml(logoUrl)}" width="190" alt="ZMM — Zerona March Madness" style="display:inline-block;width:190px;max-width:70%;height:auto;border:0;">
+              <img src="${escapeHtml(logoUrl)}" width="190" alt="${short} — ${name}" style="display:inline-block;width:190px;max-width:70%;height:auto;border:0;">
             </div>
             <div style="color:#16a9eb;font-size:12px;font-weight:700;letter-spacing:2px;text-align:center;">${copy.eyebrow}</div>
             <h1 style="margin:12px 0 8px;font-size:28px;line-height:1.2;color:#f7fbfd;text-align:center;">${escapeHtml(copy.heading)}</h1>
@@ -334,7 +342,7 @@ function renderReminderEmail(input: {
             <p style="margin:26px 0 0;color:#5f7d8e;font-size:12px;line-height:1.6;text-align:center;">${escapeHtml(reason)}</p>
           </td></tr>
         </table>
-        <div style="padding:18px 12px;color:#456273;font-size:11px;text-align:center;">Zerona March Madness &bull; Bragging rights start here.</div>
+        <div style="padding:18px 12px;color:#456273;font-size:11px;text-align:center;">${name} &bull; Bragging rights start here.</div>
       </td></tr>
     </table>
   </body>
@@ -355,12 +363,14 @@ async function sendBrevoEmail(input: {
   content: EmailContent;
   idempotencyKey: string;
   stage: ReminderStage;
+  bowl?: boolean;
 }): Promise<string | null> {
   const apiKey = env("BREVO_API_KEY");
   if (!apiKey) {
     throw new Error("BREVO_API_KEY is not configured.");
   }
   const fromEmail = env("ZMM_ALERT_FROM_EMAIL") || DEFAULT_SENDER;
+  const name = input.bowl ? BOWL_BRAND.name : "Zerona March Madness";
   const replyTo = env("ZMM_REMINDER_REPLY_TO") ||
     env("ZMM_ALERT_EMAIL_TO") ||
     DEFAULT_REPLY_TO;
@@ -372,14 +382,14 @@ async function sendBrevoEmail(input: {
       "api-key": apiKey,
     },
     body: JSON.stringify({
-      sender: { email: fromEmail, name: "Zerona March Madness" },
+      sender: { email: fromEmail, name },
       to: [{ email: input.email, name: input.username }],
-      replyTo: { email: replyTo, name: "Zerona March Madness" },
+      replyTo: { email: replyTo, name },
       subject: input.content.subject,
       textContent: input.content.textContent,
       htmlContent: input.content.htmlContent,
       headers: { "Idempotency-Key": input.idempotencyKey },
-      tags: ["zmm", "bracket-reminder", input.stage],
+      tags: [input.bowl ? BOWL_BRAND.tag : "zmm", "bracket-reminder", input.stage],
     }),
     signal: AbortSignal.timeout(15_000),
   });
@@ -406,6 +416,10 @@ const handler = {
     }
 
     const body = await parseBody(req);
+    if (body.pool !== undefined && body.pool !== "zmm" && body.pool !== "z-bowl") {
+      return Response.json({ error: "Invalid pool." }, { status: 400 });
+    }
+    const bowl = body.pool === "z-bowl";
     if (body.mode === "preview") {
       const stage = body.stage ?? "early";
       if (!["early", "tomorrow", "final", "not-started"].includes(stage)) {
@@ -421,6 +435,8 @@ const handler = {
         minute: 0,
       });
       const preview = renderReminderEmail({
+        bowl,
+        requiredPicks: bowl ? 47 : REQUIRED_PICKS,
         stage,
         username: "zeronafamily",
         deadline: previewDeadline,
@@ -434,7 +450,7 @@ const handler = {
           {
             id: "preview-2",
             name: "Morgan",
-            completedPicks: 63,
+            completedPicks: bowl ? 47 : 63,
             needsTiebreaker: true,
           },
         ],
@@ -443,55 +459,86 @@ const handler = {
     }
 
     const now = new Date();
-    const { data: config, error: configError } = await ctx.supabaseAdmin
-      .from("espn_sync_config")
-      .select("season_year, lifecycle_override, entry_deadline_override")
-      .eq("source", SOURCE)
-      .single();
-    if (configError || !config) {
-      return Response.json(
-        { error: `Unable to load tournament configuration: ${configError?.message ?? "missing row"}` },
-        { status: 500 },
-      );
-    }
+    let seasonYear: number;
+    let deadline: Date | null;
+    let picksOpen: boolean;
+    let expectedGameKeys: Set<string> | undefined;
+    const entryTable = bowl ? "zbowl_entries" : "brackets";
+    const deliveryTable = bowl ? "zbowl_reminder_deliveries" : "bracket_reminder_deliveries";
+    let entryScope: { column: "season_year" | "season_key"; value: number | string };
+    if (bowl) {
+      try {
+        if (!await bowlDeliveryEnabled(ctx.supabaseAdmin)) {
+          return Response.json({ status: "skipped", reason: "Z-Bowl email delivery is disabled." });
+        }
+        const season = await loadOfficialBowlSeason(ctx.supabaseAdmin);
+        if (!season) return Response.json({ status: "skipped", reason: "No official Z-Bowl season has been published." });
+        seasonYear = season.season_year;
+        entryScope = { column: "season_key", value: season.season_key };
+        deadline = new Date(season.entries_lock_at);
+        picksOpen = deadline > now;
+        if (picksOpen && (dueReminder(deadline, now) || dueNotStartedReminder(deadline, now))) {
+          const games = eligibleBowlGames(await loadBowlGames(ctx.supabaseAdmin, season.season_key));
+          expectedGameKeys = new Set(games.map((game) => game.game_key));
+          picksOpen = games.length > 0 && games.every((game) => game.status === "scheduled");
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return Response.json({ error: message }, { status: 500 });
+      }
+    } else {
+      const { data: config, error: configError } = await ctx.supabaseAdmin
+        .from("espn_sync_config")
+        .select("season_year, lifecycle_override, entry_deadline_override")
+        .eq("source", SOURCE)
+        .single();
+      if (configError || !config) {
+        return Response.json(
+          { error: `Unable to load tournament configuration: ${configError?.message ?? "missing row"}` },
+          { status: 500 },
+        );
+      }
 
-    const { data: firstRoundGames, error: gamesError } = await ctx.supabaseAdmin
-      .from("espn_games")
-      .select("starts_at")
-      .eq("season_year", config.season_year)
-      .eq("round_code", "ROUND_OF_64")
-      .not("starts_at", "is", null)
-      .order("starts_at", { ascending: true });
-    if (gamesError) {
-      return Response.json(
-        { error: `Unable to load first-round games: ${gamesError.message}` },
-        { status: 500 },
-      );
-    }
+      const { data: firstRoundGames, error: gamesError } = await ctx.supabaseAdmin
+        .from("espn_games")
+        .select("starts_at")
+        .eq("season_year", config.season_year)
+        .eq("round_code", "ROUND_OF_64")
+        .not("starts_at", "is", null)
+        .order("starts_at", { ascending: true });
+      if (gamesError) {
+        return Response.json(
+          { error: `Unable to load first-round games: ${gamesError.message}` },
+          { status: 500 },
+        );
+      }
 
-    const naturalDeadline = firstRoundGames?.[0]?.starts_at
-      ? new Date(firstRoundGames[0].starts_at)
-      : null;
-    const overrideDeadline = config.entry_deadline_override
-      ? new Date(config.entry_deadline_override)
-      : null;
-    const deadline = config.lifecycle_override === "picks_open"
-      ? overrideDeadline
-      : naturalDeadline;
-    const fieldReady = (firstRoundGames?.length ?? 0) >= 32;
-    const picksOpen = Boolean(
-      deadline &&
-        deadline > now &&
-        (
-          config.lifecycle_override === "picks_open" ||
-          (config.lifecycle_override === null && fieldReady)
-        ),
-    );
+      const naturalDeadline = firstRoundGames?.[0]?.starts_at
+        ? new Date(firstRoundGames[0].starts_at)
+        : null;
+      const overrideDeadline = config.entry_deadline_override
+        ? new Date(config.entry_deadline_override)
+        : null;
+      deadline = config.lifecycle_override === "picks_open"
+        ? overrideDeadline
+        : naturalDeadline;
+      const fieldReady = (firstRoundGames?.length ?? 0) >= 32;
+      picksOpen = Boolean(
+        deadline &&
+          deadline > now &&
+          (
+            config.lifecycle_override === "picks_open" ||
+            (config.lifecycle_override === null && fieldReady)
+          ),
+      );
+      seasonYear = config.season_year;
+      entryScope = { column: "season_year", value: seasonYear };
+    }
     if (!picksOpen || !deadline) {
       return Response.json({
         status: "skipped",
         reason: "Bracket entry is not currently open.",
-        seasonYear: config.season_year,
+        seasonYear,
       });
     }
 
@@ -502,7 +549,7 @@ const handler = {
       return Response.json({
         status: "skipped",
         reason: "No reminder is due.",
-        seasonYear: config.season_year,
+        seasonYear,
         deadline: deadline.toISOString(),
         schedule: reminderSchedule(deadline).map((item) => ({
           stage: item.stage,
@@ -512,12 +559,13 @@ const handler = {
     }
 
     const grouped = new Map<string, IncompleteBracket[]>();
+    const requiredPicks = expectedGameKeys?.size ?? REQUIRED_PICKS;
     const bracketOwners = new Set<string>();
     let lastBracketId: string | undefined;
     while (true) {
-      const query = ctx.supabaseAdmin.from("brackets")
+      const query = ctx.supabaseAdmin.from(entryTable)
         .select("id, user_id, display_name, picks, tiebreaker_total")
-        .eq("season_year", config.season_year)
+        .eq(entryScope.column, entryScope.value)
         .order("id")
         .limit(PAGE_SIZE);
       const { data, error } = await (lastBracketId
@@ -531,11 +579,12 @@ const handler = {
       }
       const rows = (data ?? []) as BracketRow[];
       for (const bracket of rows) {
+        if (!bracket.user_id) continue;
         bracketOwners.add(bracket.user_id);
         if (!reminder) continue;
-        const completedPicks = completedPickCount(bracket.picks);
+        const completedPicks = completedPickCount(bracket.picks, expectedGameKeys);
         const needsTiebreaker = !hasValidTiebreaker(bracket.tiebreaker_total);
-        if (completedPicks >= REQUIRED_PICKS && !needsTiebreaker) continue;
+        if (completedPicks >= requiredPicks && !needsTiebreaker) continue;
         const existing = grouped.get(bracket.user_id) ?? [];
         existing.push({
           id: bracket.id,
@@ -611,6 +660,7 @@ const handler = {
     let skipped = 0;
     const failures: { userId: string; error: string }[] = [];
     for (const [userId, brackets] of grouped) {
+      if (bowl && new Date() >= deadline) break;
       const notStarted = brackets.length === 0;
       const targetReminder = notStarted ? notStartedReminder : reminder;
       if (!targetReminder) continue;
@@ -624,9 +674,9 @@ const handler = {
 
       const { data: existing, error: deliveryReadError } = await ctx
         .supabaseAdmin
-        .from("bracket_reminder_deliveries")
+        .from(deliveryTable)
         .select("id, idempotency_key, sent_at, attempt_count")
-        .eq("season_year", config.season_year)
+        .eq("season_year", seasonYear)
         .eq("user_id", userId)
         .eq("reminder_stage", targetReminder.stage)
         .maybeSingle();
@@ -641,9 +691,9 @@ const handler = {
 
       if (notStarted) {
         // The player may have opened Create Bracket after the initial scan.
-        const { data, error } = await ctx.supabaseAdmin.from("brackets")
+        const { data, error } = await ctx.supabaseAdmin.from(entryTable)
           .select("id")
-          .eq("season_year", config.season_year)
+          .eq(entryScope.column, entryScope.value)
           .eq("user_id", userId)
           .limit(1);
         if (error) {
@@ -659,7 +709,7 @@ const handler = {
       const username = usernames.get(userId) ?? "family";
       const attemptCount = (existing?.attempt_count ?? 0) + 1;
       const deliveryRecord = {
-        season_year: config.season_year,
+        season_year: seasonYear,
         user_id: userId,
         reminder_stage: targetReminder.stage,
         recipient_email: recipientEmail,
@@ -673,13 +723,13 @@ const handler = {
       };
       const { data: delivery, error: deliveryWriteError } = existing
         ? await ctx.supabaseAdmin
-          .from("bracket_reminder_deliveries")
+          .from(deliveryTable)
           .update(deliveryRecord)
           .eq("id", existing.id)
           .select("id, idempotency_key")
           .single()
         : await ctx.supabaseAdmin
-          .from("bracket_reminder_deliveries")
+          .from(deliveryTable)
           .insert(deliveryRecord)
           .select("id, idempotency_key")
           .single();
@@ -693,12 +743,15 @@ const handler = {
 
       try {
         const content = renderReminderEmail({
+          bowl,
+          requiredPicks,
           stage: notStarted ? "not-started" : targetReminder.stage,
           username,
           deadline,
           brackets,
         });
         const messageId = await sendBrevoEmail({
+          bowl,
           email: recipientEmail,
           username,
           content,
@@ -706,7 +759,7 @@ const handler = {
           stage: targetReminder.stage,
         });
         const { error: successError } = await ctx.supabaseAdmin
-          .from("bracket_reminder_deliveries")
+          .from(deliveryTable)
           .update({
             sent_at: new Date().toISOString(),
             brevo_message_id: messageId,
@@ -719,7 +772,7 @@ const handler = {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         await ctx.supabaseAdmin
-          .from("bracket_reminder_deliveries")
+          .from(deliveryTable)
           .update({
             error_message: truncate(message, 2_000),
             updated_at: new Date().toISOString(),
@@ -731,7 +784,7 @@ const handler = {
 
     return Response.json({
       status: failures.length ? "completed_with_errors" : "complete",
-      seasonYear: config.season_year,
+      seasonYear,
       stage: activeReminder.stage,
       deadline: deadline.toISOString(),
       accountsNeedingReminder: grouped.size,

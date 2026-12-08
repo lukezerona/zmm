@@ -79,6 +79,7 @@ function createHarness() {
     exports: {},
     require(name) {
       if (name === "@supabase/functions-js/edge-runtime.d.ts") return {};
+      if (name === "../_shared/zbowl-communications.ts") return {};
       assert.equal(name, "@supabase/server");
       return { withSupabase: (_options, cb) => (req) => cb(req, { supabaseAdmin: admin }) };
     },

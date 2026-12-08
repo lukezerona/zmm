@@ -72,6 +72,7 @@ type TournamentLaunchStatus = {
   approvedAt: string | null;
   launchStartedAt: string | null;
   launchCompletedAt: string | null;
+  approvalToken?: string | null;
   recipientCount: number;
   sentCount: number;
   failedCount: number;
@@ -128,6 +129,8 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
   const isBowl = game === "bowl-games";
   const sportName = isBowl ? "Zerona Bowl Games" : "Zerona March Madness";
   const paymentsEndpoint = isBowl ? "/api/commissioner/payments?pool=z-bowl" : "/api/commissioner/payments";
+  const launchEndpoint = isBowl ? "/api/commissioner/launch?pool=z-bowl" : "/api/commissioner/launch";
+  const shortName = isBowl ? "Z-Bowl" : "ZMM";
 
   const accessToken = useCallback(async () => {
     const client = supabase;
@@ -243,7 +246,7 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
         router.replace("/");
         return;
       }
-      const response = await fetch("/api/commissioner/launch", {
+      const response = await fetch(launchEndpoint, {
         headers: { Authorization: `Bearer ${token}` },
         cache: "no-store",
       });
@@ -273,17 +276,14 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
     } finally {
       setLaunchLoading(false);
     }
-  }, [accessToken, router]);
+  }, [accessToken, launchEndpoint, router]);
 
   useEffect(() => {
     const initialLoad = window.setTimeout(() => {
-      void (async () => {
-        await loadPayments();
-        if (!isBowl) await loadLaunchStatus();
-      })();
+      void Promise.all([loadPayments(), loadLaunchStatus()]);
     }, 0);
     return () => window.clearTimeout(initialLoad);
-  }, [isBowl, loadLaunchStatus, loadPayments]);
+  }, [loadLaunchStatus, loadPayments]);
 
   const summary = useMemo(() => {
     const paid = brackets.filter((bracket) => bracket.isPaid).length;
@@ -424,14 +424,13 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
   }
 
   async function refreshCommissionerTools() {
-    await loadPayments(true);
-    if (!isBowl) await loadLaunchStatus();
+    await Promise.all([loadPayments(true), loadLaunchStatus()]);
   }
 
   async function sendTournamentLaunchEmail() {
     if (!launchStatus?.ready || launchStatus.launchCompletedAt) return;
     const confirmed = window.confirm(
-      `Send the ${launchStatus.seasonYear} brackets-open email to ${launchStatus.recipientCount} ZMM account${
+      `Send the ${launchStatus.seasonYear} ${shortName} brackets-open email to ${launchStatus.recipientCount} Zerona Games account${
         launchStatus.recipientCount === 1 ? "" : "s"
       }? This announcement cannot be recalled.`,
     );
@@ -445,9 +444,10 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
         router.replace("/");
         return;
       }
-      const response = await fetch("/api/commissioner/launch", {
+      const response = await fetch(launchEndpoint, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ approvalToken: launchStatus.approvalToken }),
       });
       const payload = (await response.json()) as TournamentLaunchStatus & {
         error?: string;
@@ -549,7 +549,7 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
         <button
           type="button"
           onClick={() => void refreshCommissionerTools()}
-          disabled={refreshing || (!isBowl && launchLoading)}
+          disabled={refreshing || launchLoading}
         >
           <RefreshCw
             className={refreshing ? styles.spinner : undefined}
@@ -560,7 +560,7 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
         </button>
       </section>
 
-      {!isBowl && <section
+      <section
         className={styles.launchPanel}
         id="tournament-launch"
         aria-labelledby="tournament-launch-heading"
@@ -607,7 +607,7 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
           <>
             <div className={styles.launchFacts}>
               <div>
-                <span>First-round games</span>
+                <span>{isBowl ? "Bowl and CFP games" : "First-round games"}</span>
                 <strong>{launchStatus.summary?.gameCount ?? "—"}</strong>
               </div>
               <div>
@@ -644,7 +644,7 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
 
             {launchStatus.ready && !launchStatus.launchCompletedAt && (
               <p className={styles.launchExplanation}>
-                ZMM emails you automatically after the field passes validation.
+                {shortName} emails you automatically after the {isBowl ? "schedule" : "field"} passes validation.
                 Review the bracket and the family message, then approve the
                 announcement here.
               </p>
@@ -652,7 +652,7 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
 
             {launchStatus.launchCompletedAt && (
               <p className={styles.launchExplanation}>
-                The brackets-open announcement has been delivered. ZMM will not
+                The brackets-open announcement has been delivered. {shortName} will not
                 send it to the same accounts again.
               </p>
             )}
@@ -706,7 +706,7 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
             {launchMessage || "Tournament email status is unavailable."}
           </p>
         )}
-      </section>}
+      </section>
 
       <section className={styles.summary} aria-label="Payment summary">
         <div>
@@ -910,7 +910,7 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
         <option value="PayPal" />
       </datalist>
 
-      {!isBowl && showLaunchPreview && launchStatus?.familyPreview && (
+      {showLaunchPreview && launchStatus?.familyPreview && (
         <div
           className={styles.previewBackdrop}
           role="dialog"

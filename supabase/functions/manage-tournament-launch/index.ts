@@ -1,6 +1,7 @@
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { withSupabase } from "@supabase/server";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.110.2";
+import { bowlDeliveryEnabled, bowlFieldIssues, bowlFieldSignature, eligibleBowlGames, loadBowlGames, loadOfficialBowlSeason } from "../_shared/zbowl-communications.ts";
 import {
   CommunicationConfig,
   FieldSummary,
@@ -28,6 +29,8 @@ const SEED_PAIRS = [
 type RequestBody = {
   mode?: "check" | "status" | "preview" | "send" | "email-health";
   approvedBy?: string;
+  pool?: "zmm" | "z-bowl";
+  approvalToken?: string;
 };
 
 type FirstRoundGame = {
@@ -90,6 +93,7 @@ type FieldEvaluation = {
 };
 
 type JsonRecord = Record<string, unknown>;
+type LaunchTable = "tournament_launches" | "zbowl_launches";
 
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -126,16 +130,17 @@ function pairingLabels(pairing: PairingRow): string[] {
   ];
 }
 
-function previewSummary(evaluation: FieldEvaluation): FieldSummary {
+function previewSummary(evaluation: FieldEvaluation, bowl = false): FieldSummary {
   if (evaluation.summary) return evaluation.summary;
 
   return {
     seasonYear: evaluation.seasonYear,
-    gameCount: 32,
+    gameCount: bowl ? 47 : 32,
     entryDeadline: evaluation.entryDeadline ??
       new Date(Date.now() + 7 * 24 * 60 * 60 * 1_000),
     regions: REGIONS.map((region) => ({ region, games: 8 })),
     finalFourPairings: ["East vs. South", "West vs. Midwest"],
+    bowl: bowl ? { nonPlayoff: 36, playoff: 11 } : undefined,
   };
 }
 
@@ -347,12 +352,46 @@ async function evaluateField(
   };
 }
 
+async function evaluateBowlField(admin: SupabaseClient): Promise<FieldEvaluation> {
+  const now = new Date();
+  const season = await loadOfficialBowlSeason(admin);
+  if (!season) return {
+    ready: false,
+    issues: ["The official bowl schedule has not been published yet."],
+    seasonYear: Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric" }).format(now)),
+    entryDeadline: null,
+    signature: null,
+    summary: null,
+  };
+  const entryDeadline = new Date(season.entries_lock_at);
+  const games = eligibleBowlGames(await loadBowlGames(admin, season.season_key));
+  const issues = bowlFieldIssues(games, entryDeadline, now);
+  const nonPlayoff = games.filter((game) => game.round_number === 0).length;
+  const validDeadline = Number.isFinite(entryDeadline.getTime());
+  return {
+    ready: issues.length === 0,
+    issues,
+    seasonYear: season.season_year,
+    entryDeadline: validDeadline ? entryDeadline : null,
+    signature: validDeadline ? await sha256(bowlFieldSignature(season.season_key, games, entryDeadline)) : null,
+    summary: validDeadline ? {
+      seasonYear: season.season_year,
+      gameCount: games.length,
+      entryDeadline,
+      regions: [],
+      finalFourPairings: [],
+      bowl: { nonPlayoff, playoff: games.length - nonPlayoff },
+    } : null,
+  };
+}
+
 async function loadLaunch(
   admin: SupabaseClient,
   seasonYear: number,
+  launchTable: LaunchTable,
 ): Promise<LaunchRow | null> {
   const { data, error } = await admin
-    .from("tournament_launches")
+    .from(launchTable)
     .select("*")
     .eq("season_year", seasonYear)
     .maybeSingle();
@@ -399,11 +438,16 @@ function publicStatus(input: {
   launch: LaunchRow | null;
   recipientCount: number;
   familyPreview: ReturnType<typeof renderFamilyLaunchEmail> | null;
+  bowl?: boolean;
+  deliveryEnabled?: boolean;
 }) {
   const { evaluation, launch } = input;
   return {
-    ready: evaluation.ready,
-    issues: evaluation.issues,
+    ready: evaluation.ready && (!input.bowl || input.deliveryEnabled === true),
+    issues: input.bowl && !input.deliveryEnabled
+      ? [...evaluation.issues, "Z-Bowl email delivery is disabled in this environment. Preview is available."]
+      : evaluation.issues,
+    ...(input.bowl ? { approvalToken: evaluation.signature } : {}),
     seasonYear: evaluation.seasonYear,
     entryDeadline: evaluation.entryDeadline?.toISOString() ?? null,
     fieldReadyAt: launch?.field_ready_at ?? null,
@@ -438,6 +482,20 @@ const handler = {
     try {
       const body = req.body ? asRequestBody(await req.json()) : {};
       const mode = body.mode ?? "status";
+      if (body.pool !== undefined && body.pool !== "zmm" && body.pool !== "z-bowl") {
+        return Response.json({ error: "Invalid pool." }, { status: 400 });
+      }
+      const bowl = body.pool === "z-bowl";
+      const launchTable = bowl ? "zbowl_launches" : "tournament_launches";
+      const deliveryTable = bowl ? "zbowl_launch_deliveries" : "tournament_launch_deliveries";
+      const deliveryEnabled = !bowl || (mode !== "preview" && await bowlDeliveryEnabled(ctx.supabaseAdmin));
+      if (bowl && mode === "check" && !deliveryEnabled) {
+        return Response.json({ status: "skipped", reason: "Z-Bowl email delivery is disabled." });
+      }
+      if (bowl && mode === "send" && !deliveryEnabled) {
+        return Response.json({ error: "Z-Bowl email delivery is disabled." }, { status: 409 });
+      }
+      if (bowl && mode === "email-health") return Response.json({ error: "The email health check is shared." }, { status: 400 });
       const config = await loadCommunicationConfig(ctx.supabaseAdmin);
 
       if (mode === "email-health") {
@@ -455,10 +513,11 @@ const handler = {
       if (mode === "preview") {
         const sampleSummary: FieldSummary = {
           seasonYear: 2026,
-          gameCount: 32,
-          entryDeadline: new Date("2026-03-19T16:15:00.000Z"),
+          gameCount: bowl ? 47 : 32,
+          entryDeadline: new Date(bowl ? "2026-12-15T22:30:00.000Z" : "2026-03-19T16:15:00.000Z"),
           regions: REGIONS.map((region) => ({ region, games: 8 })),
           finalFourPairings: ["East vs. South", "West vs. Midwest"],
+          bowl: bowl ? { nonPlayoff: 36, playoff: 11 } : undefined,
         };
         return Response.json({
           commissioner: renderCommissionerReadyEmail(config, sampleSummary),
@@ -466,15 +525,22 @@ const handler = {
         });
       }
 
-      const evaluation = await evaluateField(ctx.supabaseAdmin);
+      const evaluation = bowl
+        ? await evaluateBowlField(ctx.supabaseAdmin)
+        : await evaluateField(ctx.supabaseAdmin);
       let launch = await loadLaunch(
         ctx.supabaseAdmin,
         evaluation.seasonYear,
+        launchTable,
       );
 
       if (mode === "check") {
-        if (!evaluation.ready || !evaluation.signature || !evaluation.summary) {
+        const changed = Boolean(launch?.launch_completed_at && evaluation.signature && launch.field_signature !== evaluation.signature);
+        const bowlScheduleChangedBeforeLock = bowl && changed && evaluation.entryDeadline && evaluation.entryDeadline > new Date();
+        if (!(evaluation.ready || bowlScheduleChangedBeforeLock) || !evaluation.signature || !evaluation.summary) {
           return Response.json(publicStatus({
+            bowl,
+            deliveryEnabled,
             evaluation,
             launch,
             recipientCount: 0,
@@ -489,6 +555,7 @@ const handler = {
           if (!launch.field_changed_after_launch_at) {
             const content = renderFieldChangedEmail(config, evaluation.summary);
             const messageId = await sendBrevoEmail({
+              bowl,
               config,
               toEmail: config.commissioner_email,
               toName: config.commissioner_name,
@@ -498,7 +565,7 @@ const handler = {
             });
             const changedAt = new Date().toISOString();
             const { error } = await ctx.supabaseAdmin
-              .from("tournament_launches")
+              .from(launchTable)
               .update({
                 field_changed_after_launch_at: changedAt,
                 field_change_message_id: messageId,
@@ -511,10 +578,13 @@ const handler = {
             launch = await loadLaunch(
               ctx.supabaseAdmin,
               evaluation.seasonYear,
+              launchTable,
             );
           }
           return Response.json({
             ...publicStatus({
+              bowl,
+              deliveryEnabled,
               evaluation: {
                 ...evaluation,
                 ready: false,
@@ -533,7 +603,7 @@ const handler = {
         if (!launch || launch.field_signature !== evaluation.signature) {
           const now = new Date().toISOString();
           const { data, error } = await ctx.supabaseAdmin
-            .from("tournament_launches")
+            .from(launchTable)
             .upsert({
               season_year: evaluation.seasonYear,
               field_signature: evaluation.signature,
@@ -572,6 +642,7 @@ const handler = {
             evaluation.summary,
           );
           const messageId = await sendBrevoEmail({
+            bowl,
             config,
             toEmail: config.commissioner_email,
             toName: config.commissioner_name,
@@ -582,7 +653,7 @@ const handler = {
           });
           const notifiedAt = new Date().toISOString();
           const { error } = await ctx.supabaseAdmin
-            .from("tournament_launches")
+            .from(launchTable)
             .update({
               commissioner_notified_at: notifiedAt,
               commissioner_message_id: messageId,
@@ -591,11 +662,13 @@ const handler = {
             })
             .eq("season_year", evaluation.seasonYear);
           if (error) throw error;
-          launch = await loadLaunch(ctx.supabaseAdmin, evaluation.seasonYear);
+          launch = await loadLaunch(ctx.supabaseAdmin, evaluation.seasonYear, launchTable);
         }
         return Response.json({
           status: "awaiting_commissioner",
           ...publicStatus({
+            bowl,
+            deliveryEnabled,
             evaluation,
             launch,
             recipientCount: 0,
@@ -607,11 +680,13 @@ const handler = {
       const recipients = await loadRecipients(ctx.supabaseAdmin);
       const preview = renderFamilyLaunchEmail(
         config,
-        previewSummary(evaluation),
+        previewSummary(evaluation, bowl),
       );
 
       if (mode === "status") {
         return Response.json(publicStatus({
+          bowl,
+          deliveryEnabled,
           evaluation,
           launch,
           recipientCount: recipients.length,
@@ -621,6 +696,12 @@ const handler = {
 
       if (mode !== "send") {
         return Response.json({ error: "Invalid mode." }, { status: 400 });
+      }
+      if (bowl && launch?.launch_completed_at) {
+        return Response.json(publicStatus({ bowl, deliveryEnabled, evaluation, launch, recipientCount: launch.recipient_count, familyPreview: preview }));
+      }
+      if (bowl && (!evaluation.signature || body.approvalToken !== evaluation.signature)) {
+        return Response.json({ error: "The schedule changed. Refresh and review the opening email again." }, { status: 409 });
       }
       if (
         !evaluation.ready ||
@@ -656,7 +737,7 @@ const handler = {
       const startedAt = launch.launch_started_at ?? new Date().toISOString();
       const approvedAt = launch.approved_at ?? new Date().toISOString();
       const { error: approvalError } = await ctx.supabaseAdmin
-        .from("tournament_launches")
+        .from(launchTable)
         .update({
           approved_by: body.approvedBy,
           approved_at: approvedAt,
@@ -676,7 +757,7 @@ const handler = {
         const batch = recipients.slice(offset, offset + 5);
         await Promise.all(batch.map(async (recipient) => {
           const { data: existing, error: readError } = await ctx.supabaseAdmin
-            .from("tournament_launch_deliveries")
+            .from(deliveryTable)
             .select("idempotency_key, attempt_count, sent_at")
             .eq("season_year", evaluation.seasonYear)
             .eq("user_id", recipient.userId)
@@ -700,7 +781,7 @@ const handler = {
           const attemptedAt = new Date().toISOString();
           const attemptCount = (existing?.attempt_count ?? 0) + 1;
           const { data: delivery, error: writeError } = await ctx.supabaseAdmin
-            .from("tournament_launch_deliveries")
+            .from(deliveryTable)
             .upsert({
               season_year: evaluation.seasonYear,
               user_id: recipient.userId,
@@ -722,6 +803,7 @@ const handler = {
 
           try {
             const messageId = await sendBrevoEmail({
+              bowl,
               config,
               toEmail: recipient.email,
               toName: recipient.username,
@@ -731,7 +813,7 @@ const handler = {
             });
             const sentAt = new Date().toISOString();
             const { error } = await ctx.supabaseAdmin
-              .from("tournament_launch_deliveries")
+              .from(deliveryTable)
               .update({
                 sent_at: sentAt,
                 brevo_message_id: messageId,
@@ -745,7 +827,7 @@ const handler = {
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             await ctx.supabaseAdmin
-              .from("tournament_launch_deliveries")
+              .from(deliveryTable)
               .update({
                 error_message: truncate(message),
                 updated_at: new Date().toISOString(),
@@ -759,7 +841,7 @@ const handler = {
 
       const { data: deliveries, error: deliveryCountError } = await ctx
         .supabaseAdmin
-        .from("tournament_launch_deliveries")
+        .from(deliveryTable)
         .select("sent_at")
         .eq("season_year", evaluation.seasonYear);
       if (deliveryCountError) throw deliveryCountError;
@@ -767,7 +849,7 @@ const handler = {
       const failedCount = recipients.length - sentCount;
       const completedAt = failedCount === 0 ? new Date().toISOString() : null;
       const { error: finishError } = await ctx.supabaseAdmin
-        .from("tournament_launches")
+        .from(launchTable)
         .update({
           recipient_count: recipients.length,
           sent_count: sentCount,
@@ -780,13 +862,15 @@ const handler = {
         })
         .eq("season_year", evaluation.seasonYear);
       if (finishError) throw finishError;
-      launch = await loadLaunch(ctx.supabaseAdmin, evaluation.seasonYear);
+      launch = await loadLaunch(ctx.supabaseAdmin, evaluation.seasonYear, launchTable);
 
       return Response.json({
         status: failedCount === 0 ? "complete" : "completed_with_errors",
         sentThisRun,
         skipped,
         ...publicStatus({
+          bowl,
+          deliveryEnabled,
           evaluation,
           launch,
           recipientCount: recipients.length,
