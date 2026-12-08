@@ -24,6 +24,16 @@ const bowl = games.find((game) => game.round_number === 0);
 const final = games.find((game) => game.is_championship);
 const blank = { id: null, display_name: "Sample", picks: {}, tiebreaker_total: null };
 
+test("Game Day adds the actual CFP round only to bowls in the playoff", () => {
+  const roseBowl = games.find(({ title }) => title === "Rose Bowl");
+  assert.equal(rules.getZBowlNamedPlayoffRound(roseBowl, final.round_number), "CFP Quarterfinals");
+  assert.equal(rules.getZBowlNamedPlayoffRound({ ...roseBowl, round_number: 3 }, 4), "CFP Semifinals");
+  assert.equal(rules.getZBowlNamedPlayoffRound({ ...roseBowl, round_number: 3 }, 5), "CFP Quarterfinals");
+  assert.equal(rules.getZBowlNamedPlayoffRound({ ...roseBowl, title: "CFP Quarterfinal - Rose Bowl" }, 4), null);
+  assert.equal(rules.getZBowlNamedPlayoffRound(final, final.round_number), null);
+  assert.equal(rules.getZBowlNamedPlayoffRound(bowl, final.round_number), null);
+});
+
 test("bowl spreadsheet promotes its live slate and reverses completed playoff rounds", () => {
   const live = games.map((game) => game === bowl ? { ...game, status: "live" } : game);
   const active = sheet.buildBowlSheetGroups(live, Date.parse(bowl.kickoff_at));

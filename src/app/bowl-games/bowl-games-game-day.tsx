@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { selectZBowlGameDay, type deriveZBowlBoard } from "@/lib/zbowl";
+import { getZBowlNamedPlayoffRound, selectZBowlGameDay, type deriveZBowlBoard } from "@/lib/zbowl";
 import zmm from "../zmm/march-madness.module.css";
 import { BowlResultCard } from "./bowl-games-result-card";
 import styles from "./bowl-games.module.css";
@@ -14,6 +14,7 @@ export function BowlGamesGameDay({ matchups, entryCutoff }: { matchups: Matchup[
   const track = useRef<HTMLDivElement>(null);
   const day = useMemo(() => selectZBowlGameDay(matchups.map(({ game }) => game), now), [matchups, now]);
   const byKey = useMemo(() => new Map(matchups.map((matchup) => [matchup.game.game_key, matchup])), [matchups]);
+  const lastRound = matchups.reduce((round, { game }) => Math.max(round, game.round_number), 0);
 
   useEffect(() => {
     const refresh = () => setNow(Date.now());
@@ -56,7 +57,8 @@ export function BowlGamesGameDay({ matchups, entryCutoff }: { matchups: Matchup[
         <div className={`${zmm.desktopGameDayTrack} ${styles.gameDayTrack}`} ref={track} key={day.label}>
           {day.games.map((game) => {
             const matchup = byKey.get(game.game_key);
-            return matchup ? <BowlResultCard key={game.game_key} matchup={matchup} /> : null;
+            return matchup ? <BowlResultCard key={game.game_key} matchup={matchup}
+              playoffRoundLabel={getZBowlNamedPlayoffRound(game, lastRound)} /> : null;
           })}
         </div>
       ) : (

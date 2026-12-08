@@ -68,6 +68,13 @@ export function zbowlRoundLabel(round: number, lastRound: number) {
   return `Round ${round}`;
 }
 
+export function getZBowlNamedPlayoffRound(game: Pick<ZBowlGame, "title" | "round_number">, lastRound: number) {
+  if (game.round_number <= 0 || !/\bbowl\b/i.test(game.title) ||
+    /\b(?:CFP|College Football Playoff)\s+(?:first round|round \d+|quarterfinals?|semifinals?|(?:national )?championship)\b/i.test(game.title)) return null;
+  const round = zbowlRoundLabel(game.round_number, lastRound);
+  return `CFP ${round === "First round" ? "First Round" : round}`;
+}
+
 export function orderZBowlGames(games: readonly ZBowlGame[]) {
   return [...games].sort((a, b) =>
     a.round_number - b.round_number ||

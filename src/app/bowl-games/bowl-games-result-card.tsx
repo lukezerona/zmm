@@ -10,11 +10,13 @@ const kickoff = new Intl.DateTimeFormat("en-US", {
 });
 
 export function BowlResultCard({ matchup, compact = false, showGameDetails = true, playerBracket = false, outcome, inSpreadsheet = false,
-  predictedWinner, unscheduledText = inSpreadsheet ? "TBD" : undefined, hideTbdTeamNames = compact }: {
+  predictedWinner, unscheduledText = inSpreadsheet ? "TBD" : undefined, hideTbdTeamNames = compact, playoffRoundLabel }: {
   matchup: Matchup; compact?: boolean; showGameDetails?: boolean; playerBracket?: boolean; outcome?: ZBowlPickOutcome;
   inSpreadsheet?: boolean; predictedWinner?: string; unscheduledText?: string; hideTbdTeamNames?: boolean;
+  playoffRoundLabel?: string | null;
 }) {
   const { game, top, bottom, winner } = matchup;
+  const title = playoffRoundLabel ? `${playoffRoundLabel} - ${game.title}` : game.title;
   const live = showGameDetails && game.status === "live";
   const showScores = showGameDetails && !playerBracket && (live || game.status === "final");
   const liveSituation = live ? getZBowlLiveSituation(game.period, game.clock) : "";
@@ -33,8 +35,11 @@ export function BowlResultCard({ matchup, compact = false, showGameDetails = tru
     ? <b title={game.broadcast}>{game.broadcast}</b> : null;
   const pickTone = outcome === "correct" ? zmm.correctPick : outcome === "incorrect" ? zmm.incorrectPick : zmm.selectedPick;
   return (
-    <article className={`${zmm.gameCard} ${live ? zmm.liveGame : ""}`} aria-label={game.title}>
-      {(!compact || inSpreadsheet) && <strong className={styles.resultGameTitle} title={game.title}>{game.title}</strong>}
+    <article className={`${zmm.gameCard} ${live ? zmm.liveGame : ""}`} aria-label={title}>
+      {!compact || inSpreadsheet ? (
+        playoffRoundLabel ? <div className={styles.resultGameTitle} title={title}><strong>{playoffRoundLabel}</strong> - {game.title}</div> :
+          <strong className={styles.resultGameTitle} title={title}>{game.title}</strong>
+      ) : null}
       <div className={`${zmm.gameMeta} ${styles.resultMeta} ${venue ? styles.venueMeta : ""}`}>
         {venue ? (
           <>
