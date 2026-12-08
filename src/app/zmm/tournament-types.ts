@@ -21,7 +21,7 @@ export type PoolProfile = {
 
 export type PoolBracket = {
   id: string;
-  user_id: string;
+  user_id: string | null;
   season_year: number;
   display_name: string;
   is_primary: boolean;
@@ -34,7 +34,7 @@ export type PoolBracket = {
 export type TournamentEntry = {
   bracket_id: string;
   season_year: number;
-  owner_user_id: string;
+  owner_user_id: string | null;
   display_name: string;
   joined_at: string;
   updated_at: string;
@@ -47,7 +47,7 @@ export type BracketPaymentStatus = {
 
 export type LeaderboardEntry = {
   bracketId: string;
-  ownerUserId: string;
+  ownerUserId: string | null;
   username: string;
   displayName: string;
   rank: number;

@@ -22,7 +22,7 @@ type AuthorizationResult =
 
 type BracketRow = {
   id: string;
-  user_id: string;
+  user_id: string | null;
   season_year: number;
   display_name: string;
   is_primary: boolean;
@@ -35,7 +35,7 @@ type BowlEntryRow = {
   zbowl_seasons: { season_year: number; is_practice: boolean };
 };
 
-type PaymentBracket = Omit<BracketRow, "user_id"> & { user_id: string | null; seasonLabel?: string };
+type PaymentBracket = BracketRow & { seasonLabel?: string };
 
 type ProfileRow = {
   user_id: string;
@@ -176,6 +176,7 @@ export async function GET(request: Request) {
         seasonLabel: bracket.seasonLabel,
         displayName: bracket.display_name,
         isPrimary: bracket.is_primary,
+        isUnassigned: bracket.user_id === null,
         username: bracket.user_id ? profiles.get(bracket.user_id) ?? "unknown" : "unassigned",
         email: bracket.user_id ? emails.get(bracket.user_id) ?? null : null,
         isPaid: payment?.is_paid ?? false,
@@ -197,6 +198,52 @@ export async function GET(request: Request) {
     });
     return jsonError("Payment information could not be loaded.", 500);
   }
+}
+
+export async function PUT(request: Request) {
+  const authorization = await authorizeCommissioner(request);
+  if (authorization.response) return authorization.response;
+
+  const pool = paymentPool(request);
+  const admin = getSupabaseAdmin();
+  if (!pool) return jsonError("Unknown tournament pool.", 400);
+  if (!admin) return jsonError("Commissioner tools are temporarily unavailable.", 503);
+
+  const body: { bracketId?: unknown; username?: unknown } = await request.json().catch(() => null);
+  const bracketId = typeof body?.bracketId === "string" ? body.bracketId : "";
+  const username = typeof body?.username === "string" ? body.username.trim().replace(/^@/, "").toLowerCase() : "";
+  if (!uuidPattern.test(bracketId) || !username || username.length > 64) {
+    return jsonError("Enter the account username and choose a saved bracket.", 400);
+  }
+
+  const account = await admin.from("profiles").select("user_id, username").eq("username", username).maybeSingle();
+  if (account.error) return jsonError("The account could not be looked up. Try again.", 500);
+  const profile = account.data as ProfileRow | null;
+  if (!profile) return jsonError("No completed account matches that username.", 404);
+
+  const owner = await admin.auth.admin.getUserById(profile.user_id);
+  if (owner.error || !owner.data.user) return jsonError("The account is no longer available.", 409);
+
+  const updated = await admin.from(pool.brackets)
+    .update({ user_id: profile.user_id } as never)
+    .eq("id", bracketId)
+    .is("user_id", null)
+    .select(pool.pool === "zmm" ? "id, is_primary" : "id")
+    .maybeSingle();
+
+  if (updated.error?.code === "23505") {
+    return jsonError("This account already has a bracket with that name or a bracket was linked at the same time. No changes were made.", 409);
+  }
+  if (updated.error?.code === "23503") return jsonError("The account is no longer available.", 409);
+  if (updated.error) return jsonError("The bracket could not be relinked. Try again.", 500);
+  const linked = updated.data as { id: string; is_primary?: boolean } | null;
+  if (!linked) return jsonError("This bracket is no longer available to relink.", 409);
+
+  return NextResponse.json({
+    username: profile.username,
+    email: owner.data.user.email ?? null,
+    isPrimary: linked.is_primary === true,
+  }, { headers: noStoreHeaders });
 }
 
 export async function PATCH(request: Request) {

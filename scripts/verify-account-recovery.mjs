@@ -39,6 +39,68 @@ const request = (body) => new Request("https://zmm.example.test/api/auth/recover
   method: "POST", body: JSON.stringify(body),
 });
 
+test("only the commissioner can relink one unassigned entry without editing picks or payments", async () => {
+  const bracketId = "b1000000-0000-4000-8000-000000000001";
+  const calls = [];
+  let commissioner = false;
+  let assigned = false;
+  let lookupFound = true;
+  const { PUT } = load("src/app/api/commissioner/payments/route.ts", {
+    "next/server": { NextResponse },
+    "@/lib/commissioner": { isCommissionerUser: () => commissioner },
+    "@/lib/supabase-server": {
+      getServerAuthClient: () => ({ auth: { getUser: async () => ({ data: { user: { id: userId } } }) } }),
+      getSupabaseAdmin: () => ({
+        auth: { admin: { getUserById: async () => ({ data: { user: { email } } }) } },
+        from(table) {
+          calls.push(["from", table]);
+          const chain = {
+            select: () => chain,
+            eq: (...args) => { calls.push(["eq", ...args]); return chain; },
+            is: (...args) => { calls.push(["is", ...args]); return chain; },
+            update: (data) => { calls.push(["update", Object.entries(data)]); return chain; },
+            maybeSingle: async () => table === "profiles"
+              ? { data: lookupFound ? { user_id: userId, username: "familyplayer" } : null }
+              : { data: assigned ? null : { id: bracketId, is_primary: true } },
+          };
+          return chain;
+        },
+      }),
+    },
+  });
+
+  const call = (pool = "zmm", token = "fixture") => PUT(new Request(
+    `https://zmm.example.test/api/commissioner/payments?pool=${pool}`, {
+      method: "PUT",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: JSON.stringify({ bracketId, username: " @FamilyPlayer " }),
+    },
+  ));
+
+  assert.equal((await call("zmm", "")).status, 401);
+  assert.equal((await call()).status, 403);
+  assert.deepEqual(calls, []);
+  commissioner = true;
+  lookupFound = false;
+  assert.equal((await call()).status, 404);
+  assert.ok(calls.every((call) => call[0] !== "update"));
+  lookupFound = true;
+  for (const [pool, table] of [["zmm", "brackets"], ["z-bowl", "zbowl_entries"]]) {
+    calls.length = 0;
+    const response = await call(pool);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal((await response.json()).username, "familyplayer");
+    assert.deepEqual(calls, [
+      ["from", "profiles"], ["eq", "username", "familyplayer"],
+      ["from", table], ["update", [["user_id", userId]]],
+      ["eq", "id", bracketId], ["is", "user_id", null],
+    ]);
+  }
+  assigned = true;
+  assert.equal((await call()).status, 409);
+});
+
 function recoveryFixture(result, configured = true) {
   const calls = [];
   const { POST } = load("src/app/api/auth/recover/route.ts", {

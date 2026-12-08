@@ -152,22 +152,11 @@ export default function HistoryPage() {
         }),
       );
       const loadedProfiles = profilesResult.data as PoolProfile[];
-      const knownProfiles = new Map(
-        loadedProfiles.map((candidate) => [candidate.user_id, candidate]),
-      );
-      for (const bracket of loadedBrackets) {
-        if (!knownProfiles.has(bracket.user_id)) {
-          knownProfiles.set(bracket.user_id, {
-            user_id: bracket.user_id,
-            username: "archived",
-          });
-        }
-      }
 
       if (!mountedRef.current) return false;
       setSelectedYear(seasonYear);
       setSelectedBracketId(null);
-      setProfiles([...knownProfiles.values()]);
+      setProfiles(loadedProfiles);
       setBrackets(loadedBrackets);
       setGames(loadedGames);
       setModel(tournament);

@@ -158,11 +158,9 @@ export function TournamentLobby({
                     </div>
                     <div>
                       <strong>{entry.display_name}</strong>
-                      <span>
-                        @
-                        {usernameByUserId.get(entry.owner_user_id) ??
-                          "family"}
-                      </span>
+                      {entry.owner_user_id && <span>
+                        @{usernameByUserId.get(entry.owner_user_id) ?? "family"}
+                      </span>}
                     </div>
                     {isCurrentUser && <small>Your family</small>}
                   </li>

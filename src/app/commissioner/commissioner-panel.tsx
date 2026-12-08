@@ -36,6 +36,7 @@ type CommissionerBracket = {
   seasonLabel?: string;
   displayName: string;
   isPrimary: boolean;
+  isUnassigned: boolean;
   username: string;
   email: string | null;
   isPaid: boolean;
@@ -114,6 +115,9 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
   const [filter, setFilter] = useState<PaymentFilter>("all");
   const [savingId, setSavingId] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
+  const [relinkingId, setRelinkingId] = useState<string | null>(null);
+  const [relinkUsername, setRelinkUsername] = useState("");
+  const [relinkBusy, setRelinkBusy] = useState(false);
   const [launchStatus, setLaunchStatus] =
     useState<TournamentLaunchStatus | null>(null);
   const [launchLoading, setLaunchLoading] = useState(true);
@@ -137,6 +141,34 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
     const sessionResult = await client.auth.getSession();
     return sessionResult.data.session?.access_token ?? null;
   }, []);
+
+  async function relinkBracket(bracket: CommissionerBracket) {
+    const username = relinkUsername.trim().replace(/^@/, "").toLowerCase();
+    if (!username || relinkBusy) return;
+    if (!window.confirm(`Link "${bracket.displayName}" (${bracket.seasonLabel ?? bracket.seasonYear}) to @${username}? Picks and payments will not change.`)) return;
+
+    setRelinkBusy(true);
+    setError("");
+    try {
+      const token = await accessToken();
+      if (!token) throw new Error("Please sign in again.");
+      const response = await fetch(paymentsEndpoint, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ bracketId: bracket.id, username }),
+      });
+      const data = await response.json() as Pick<CommissionerBracket, "username" | "email" | "isPrimary"> & { error?: string };
+      if (!response.ok) throw new Error(data.error || "The bracket could not be relinked.");
+      setBrackets((previous) => previous.map((entry) => entry.id === bracket.id
+        ? { ...entry, username: data.username, email: data.email, isPrimary: data.isPrimary, isUnassigned: false }
+        : entry));
+      setRelinkingId(null);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "The bracket could not be relinked.");
+    } finally {
+      setRelinkBusy(false);
+    }
+  }
 
   const loadPayments = useCallback(
     async (isRefresh = false) => {
@@ -741,8 +773,31 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
                 </div>
 
                 <div className={styles.account}>
-                  <strong>@{bracket.username}</strong>
-                  <span>{bracket.email ?? "No account email"}</span>
+                  {bracket.isUnassigned ? <>
+                    <strong>No account linked</strong>
+                    {relinkingId === bracket.id ? (
+                      <form className={styles.relinkForm} onSubmit={(event) => {
+                        event.preventDefault();
+                        void relinkBracket(bracket);
+                      }}>
+                        <label>
+                          <span>Account username</span>
+                          <input value={relinkUsername} onChange={(event) => setRelinkUsername(event.target.value)}
+                            placeholder="@username" maxLength={65} autoCapitalize="none" autoComplete="off" spellCheck={false} required />
+                        </label>
+                        <button type="submit" disabled={relinkBusy}>Confirm link</button>
+                        <button type="button" disabled={relinkBusy} onClick={() => setRelinkingId(null)}>Cancel</button>
+                      </form>
+                    ) : (
+                      <button className={styles.relinkButton} type="button" disabled={relinkBusy} onClick={() => {
+                        setRelinkUsername("");
+                        setRelinkingId(bracket.id);
+                      }}>Relink bracket</button>
+                    )}
+                  </> : <>
+                    <strong>@{bracket.username}</strong>
+                    <span>{bracket.email ?? "No account email"}</span>
+                  </>}
                 </div>
 
                 <label className={styles.paidToggle}>

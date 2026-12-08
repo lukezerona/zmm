@@ -351,7 +351,7 @@ export function PrintableSpreadsheet({
                     <td className={styles.rank}>{row.rank}</td>
                     <th className={styles.participant} scope="row">
                       <strong>{row.displayName}</strong>
-                      <span>@{row.username}</span>
+                      {row.username && <span>@{row.username}</span>}
                     </th>
                     <td className={styles.metric}>{row.points}</td>
                     <td className={styles.metric}>

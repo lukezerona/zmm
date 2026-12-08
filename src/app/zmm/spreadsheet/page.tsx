@@ -382,23 +382,12 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
           picks: sanitizePicks(tournament, pickMap(bracket.picks)),
         }),
       );
-      const knownProfiles = new Map(
-        loadedProfiles.map((candidate) => [candidate.user_id, candidate]),
-      );
-      for (const bracket of loadedBrackets) {
-        if (!knownProfiles.has(bracket.user_id)) {
-          knownProfiles.set(bracket.user_id, {
-            user_id: bracket.user_id,
-            username: "archived",
-          });
-        }
-      }
 
       if (!mountedRef.current) return false;
       setUserId(userData.user.id);
       setIsCommissioner(isCommissionerUser(userData.user));
       setProfile(currentProfile);
-      setProfiles([...knownProfiles.values()]);
+      setProfiles(loadedProfiles);
       setBrackets(loadedBrackets);
       setGames(loadedGames);
       setModel(tournament);
@@ -1260,7 +1249,7 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
                             <span className={styles.youBadge}>You</span>
                           )}
                         </strong>
-                        <span>@{row.username}</span>
+                        {row.username && <span>@{row.username}</span>}
                         <div className={styles.mobileParticipantStats}>
                           <span>
                             Rank{" "}

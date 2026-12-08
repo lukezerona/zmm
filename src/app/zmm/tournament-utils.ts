@@ -345,8 +345,7 @@ export function buildPreTournamentLeaderboard(
     (entry): LeaderboardEntry => ({
       bracketId: entry.bracket_id,
       ownerUserId: entry.owner_user_id,
-      username:
-        profileByUser.get(entry.owner_user_id)?.username ?? "player",
+      username: entry.owner_user_id ? profileByUser.get(entry.owner_user_id)?.username ?? "" : "",
       displayName: entry.display_name,
       rank: 0,
       points: 0,
@@ -398,9 +397,8 @@ function buildLeaderboardForOutcome(
   );
 
   const rows = brackets
-    .map((bracket): LeaderboardEntry | null => {
-      const profile = profileByUser.get(bracket.user_id);
-      if (!profile) return null;
+    .map((bracket): LeaderboardEntry => {
+      const profile = bracket.user_id ? profileByUser.get(bracket.user_id) : undefined;
 
       let points = 0;
       let correctPicks = 0;
@@ -435,7 +433,7 @@ function buildLeaderboardForOutcome(
       return {
         bracketId: bracket.id,
         ownerUserId: bracket.user_id,
-        username: profile.username,
+        username: profile?.username ?? "",
         displayName: bracket.display_name,
         rank: 0,
         points,
@@ -459,8 +457,7 @@ function buildLeaderboardForOutcome(
         tiebreakerDistance,
         createdAt: bracket.created_at,
       };
-    })
-    .filter((row): row is LeaderboardEntry => row !== null);
+    });
 
   return {
     rows: allocatePrizePayouts(
