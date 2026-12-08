@@ -1,0 +1,360 @@
+{
+  "season_key": "2025-practice",
+  "season_year": 2025,
+  "label": "2025–26 practice season",
+  "source": "ESPN college football scoreboard (groups=80, single-date windows)",
+  "bracket_source": "https://collegefootballplayoff.com/sports/2026/1/27/cfp-recap-2526",
+  "games": [
+    {
+      "game_key": "bowl-401778302",
+      "espn_event_id": "401778302",
+      "title": "Bucked Up LA Bowl",
+      "source_kickoff_at": "2025-12-14T01:00:00.000Z",
+      "broadcast": "ABC",
+      "venue": "SoFi Stadium · Inglewood, CA",
+      "round_number": 0,
+      "sort_order": 0,
+      "top_team": {
+        "id": "264",
+        "name": "Washington",
+        "record": "8-4"
+      },
+      "bottom_team": {
+        "id": "68",
+        "name": "Boise St",
+        "record": "9-4"
+      },
+      "top_from": null,
+      "bottom_from": null,
+      "is_championship": false
+    },
+    {
+      "game_key": "bowl-401778303",
+      "espn_event_id": "401778303",
+      "title": "IS4S Salute to Veterans Bowl",
+      "source_kickoff_at": "2025-12-17T02:00:00.000Z",
+      "broadcast": "ESPN",
+      "venue": "Cramton Bowl · Montgomery, AL",
+      "round_number": 0,
+      "sort_order": 1,
+      "top_team": {
+        "id": "55",
+        "name": "Jax State",
+        "record": "8-5"
+      },
+      "bottom_team": {
+        "id": "2653",
+        "name": "Troy",
+        "record": "8-5"
+      },
+      "top_from": null,
+      "bottom_from": null,
+      "is_championship": false
+    },
+    {
+      "game_key": "bowl-401778304",
+      "espn_event_id": "401778304",
+      "title": "StaffDNA Cure Bowl",
+      "source_kickoff_at": "2025-12-17T22:00:00.000Z",
+      "broadcast": "ESPN",
+      "venue": "Camping World Stadium · Orlando, FL",
+      "round_number": 0,
+      "sort_order": 2,
+      "top_team": {
+        "id": "58",
+        "name": "South Florida",
+        "record": "9-3"
+      },
+      "bottom_team": {
+        "id": "295",
+        "name": "Old Dominion",
+        "record": "9-3"
+      },
+      "top_from": null,
+      "bottom_from": null,
+      "is_championship": false
+    },
+    {
+      "game_key": "bowl-401778305",
+      "espn_event_id": "401778305",
+      "title": "68 Ventures Bowl",
+      "source_kickoff_at": "2025-12-18T01:40:00.000Z",
+      "broadcast": "ESPN",
+      "venue": "Hancock Whitney Stadium · Mobile, AL",
+      "round_number": 0,
+      "sort_order": 3,
+      "top_team": {
+        "id": "48",
+        "name": "Delaware",
+        "record": "6-6"
+      },
+      "bottom_team": {
+        "id": "309",
+        "name": "Louisiana",
+        "record": "6-6"
+      },
+      "top_from": null,
+      "bottom_from": null,
+      "is_championship": false
+    },
+    {
+      "game_key": "bowl-401778306",
+      "espn_event_id": "401778306",
+      "title": "Myrtle Beach Bowl",
+      "source_kickoff_at": "2025-12-19T16:00:00.000Z",
+      "broadcast": "ESPN",
+      "venue": "Brooks Stadium · Conway, SC",
+      "round_number": 0,
+      "sort_order": 4,
+      "top_team": {
+        "id": "2711",
+        "name": "W Michigan",
+        "record": "9-4"
+      },
+      "bottom_team": {
+        "id": "338",
+        "name": "Kennesaw St",
+        "record": "10-3"
+      },
+      "top_from": null,
+      "bottom_from": null,
+      "is_championship": false
+    },
+    {
+      "game_key": "bowl-401778307",
+      "espn_event_id": "401778307",
+      "title": "Union Home Mortgage Gasparilla Bowl",
+      "source_kickoff_at": "2025-12-19T19:30:00.000Z",
+      "broadcast": "ESPN",
+      "venue": "Raymond James Stadium · Tampa, FL",
+      "round_number": 0,
+      "sort_order": 5,
+      "top_team": {
+        "id": "152",
+        "name": "NC State",
+        "record": "7-5"
+      },
+      "bottom_team": {
+        "id": "235",
+        "name": "Memphis",
+        "record": "8-4"
+      },
+      "top_from": null,
+      "bottom_from": null,
+      "is_championship": false
+    },
+    {
+      "game_key": "cfp-1-1",
+      "espn_event_id": "401779840",
+      "title": "CFP First Round",
+      "source_kickoff_at": "2025-12-20T01:00:00.000Z",
+      "broadcast": "ABC/ESPN",
+      "venue": "Memorial Stadium (Norman, OK)",
+      "round_number": 1,
+      "sort_order": 1,
+      "top_team": {
+        "id": "201",
+        "name": "Oklahoma",
+        "seed": 8
+      },
+      "bottom_team": {
+        "id": "333",
+        "name": "Alabama",
+        "seed": 9
+      },
+      "top_from": null,
+      "bottom_from": null,
+      "is_championship": false
+    },
+    {
+      "game_key": "cfp-1-2",
+      "espn_event_id": "401779843",
+      "title": "CFP First Round",
+      "source_kickoff_at": "2025-12-21T00:30:00.000Z",
+      "broadcast": "TNT/HBO Max/truTV/TBS",
+      "venue": "Autzen Stadium",
+      "round_number": 1,
+      "sort_order": 2,
+      "top_team": {
+        "id": "2483",
+        "name": "Oregon",
+        "seed": 5
+      },
+      "bottom_team": {
+        "id": "256",
+        "name": "James Madison",
+        "seed": 12
+      },
+      "top_from": null,
+      "bottom_from": null,
+      "is_championship": false
+    },
+    {
+      "game_key": "cfp-1-3",
+      "espn_event_id": "401779841",
+      "title": "CFP First Round",
+      "source_kickoff_at": "2025-12-20T17:00:00.000Z",
+      "broadcast": "ABC/ESPN",
+      "venue": "Kyle Field",
+      "round_number": 1,
+      "sort_order": 3,
+      "top_team": {
+        "id": "245",
+        "name": "Texas A&M",
+        "seed": 7
+      },
+      "bottom_team": {
+        "id": "2390",
+        "name": "Miami",
+        "seed": 10
+      },
+      "top_from": null,
+      "bottom_from": null,
+      "is_championship": false
+    },
+    {
+      "game_key": "cfp-1-4",
+      "espn_event_id": "401779842",
+      "title": "CFP First Round",
+      "source_kickoff_at": "2025-12-20T20:30:00.000Z",
+      "broadcast": "TNT/HBO Max/truTV/TBS",
+      "venue": "Vaught-Hemingway Stadium",
+      "round_number": 1,
+      "sort_order": 4,
+      "top_team": {
+        "id": "145",
+        "name": "Ole Miss",
+        "seed": 6
+      },
+      "bottom_team": {
+        "id": "2655",
+        "name": "Tulane",
+        "seed": 11
+      },
+      "top_from": null,
+      "bottom_from": null,
+      "is_championship": false
+    },
+    {
+      "game_key": "cfp-2-1",
+      "espn_event_id": "401769072",
+      "title": "Rose Bowl",
+      "source_kickoff_at": "2026-01-01T21:00:00.000Z",
+      "broadcast": "ESPN",
+      "venue": "Rose Bowl",
+      "round_number": 2,
+      "sort_order": 1,
+      "top_team": {
+        "id": "84",
+        "name": "Indiana",
+        "seed": 1
+      },
+      "bottom_team": null,
+      "top_from": null,
+      "bottom_from": "cfp-1-1",
+      "is_championship": false
+    },
+    {
+      "game_key": "cfp-2-2",
+      "espn_event_id": "401769071",
+      "title": "Orange Bowl",
+      "source_kickoff_at": "2026-01-01T17:00:00.000Z",
+      "broadcast": "ESPN",
+      "venue": "Hard Rock Stadium",
+      "round_number": 2,
+      "sort_order": 2,
+      "top_team": {
+        "id": "2641",
+        "name": "Texas Tech",
+        "seed": 4
+      },
+      "bottom_team": null,
+      "top_from": null,
+      "bottom_from": "cfp-1-2",
+      "is_championship": false
+    },
+    {
+      "game_key": "cfp-2-3",
+      "espn_event_id": "401769070",
+      "title": "Cotton Bowl",
+      "source_kickoff_at": "2026-01-01T00:30:00.000Z",
+      "broadcast": "ESPN",
+      "venue": "AT&T Stadium",
+      "round_number": 2,
+      "sort_order": 3,
+      "top_team": {
+        "id": "194",
+        "name": "Ohio State",
+        "seed": 2
+      },
+      "bottom_team": null,
+      "top_from": null,
+      "bottom_from": "cfp-1-3",
+      "is_championship": false
+    },
+    {
+      "game_key": "cfp-2-4",
+      "espn_event_id": "401769073",
+      "title": "Sugar Bowl",
+      "source_kickoff_at": "2026-01-02T01:00:00.000Z",
+      "broadcast": "ESPN",
+      "venue": "Caesars Superdome",
+      "round_number": 2,
+      "sort_order": 4,
+      "top_team": {
+        "id": "61",
+        "name": "Georgia",
+        "seed": 3
+      },
+      "bottom_team": null,
+      "top_from": null,
+      "bottom_from": "cfp-1-4",
+      "is_championship": false
+    },
+    {
+      "game_key": "cfp-3-1",
+      "espn_event_id": "401769074",
+      "title": "Peach Bowl",
+      "source_kickoff_at": "2026-01-10T00:30:00.000Z",
+      "broadcast": "ESPN",
+      "venue": "Mercedes-Benz Stadium",
+      "round_number": 3,
+      "sort_order": 1,
+      "top_team": null,
+      "bottom_team": null,
+      "top_from": "cfp-2-1",
+      "bottom_from": "cfp-2-2",
+      "is_championship": false
+    },
+    {
+      "game_key": "cfp-3-2",
+      "espn_event_id": "401769075",
+      "title": "Fiesta Bowl",
+      "source_kickoff_at": "2026-01-09T00:30:00.000Z",
+      "broadcast": "ESPN",
+      "venue": "State Farm Stadium",
+      "round_number": 3,
+      "sort_order": 2,
+      "top_team": null,
+      "bottom_team": null,
+      "top_from": "cfp-2-3",
+      "bottom_from": "cfp-2-4",
+      "is_championship": false
+    },
+    {
+      "game_key": "cfp-final",
+      "espn_event_id": "401769076",
+      "title": "CFP National Championship",
+      "source_kickoff_at": "2026-01-20T00:30:00.000Z",
+      "broadcast": "ESPN",
+      "venue": "Hard Rock Stadium",
+      "round_number": 4,
+      "sort_order": 1,
+      "top_team": null,
+      "bottom_team": null,
+      "top_from": "cfp-3-1",
+      "bottom_from": "cfp-3-2",
+      "is_championship": true
+    }
+  ]
+}

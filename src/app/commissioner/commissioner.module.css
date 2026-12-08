@@ -63,7 +63,11 @@
   backdrop-filter: blur(18px);
 }
 
-.header img {
+.logoLink {
+  display: inline-flex;
+}
+
+.logoLink img {
   width: 108px;
   height: auto;
 }
@@ -714,7 +718,7 @@
     padding-inline: 14px;
   }
 
-  .header img {
+  .logoLink img {
     width: 92px;
   }
 

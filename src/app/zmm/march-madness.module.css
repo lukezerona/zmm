@@ -1145,7 +1145,7 @@
 
 .leaderboardEntry:hover {
   border-color: rgba(58, 173, 228, 0.34);
-  background: rgba(9, 29, 40, 0.92);
+  background: var(--tournament-row-hover);
 }
 
 .currentPlayerEntry {
@@ -1156,8 +1156,7 @@
 }
 
 .currentPlayerEntry:hover {
-  background:
-    linear-gradient(90deg, rgba(37, 179, 244, 0.25), rgba(20, 104, 149, 0.11));
+  background: var(--tournament-owned-row-hover);
 }
 
 .leaderboardEntryHeading {
@@ -1418,14 +1417,18 @@
   background: rgba(7, 111, 166, 0.28);
 }
 
-.compactLeaderboardTable tbody tr:hover {
-  background: rgba(28, 157, 218, 0.18);
-}
-
 .compactLeaderboardTable tbody .currentPlayerRow {
   background:
     linear-gradient(90deg, rgba(33, 178, 244, 0.34), rgba(10, 92, 136, 0.2));
   box-shadow: inset 4px 0 #43c4ff;
+}
+
+.compactLeaderboardTable tbody tr:hover {
+  background: var(--tournament-row-hover);
+}
+
+.compactLeaderboardTable tbody tr.currentPlayerRow:hover {
+  background: var(--tournament-owned-row-hover);
 }
 
 .leaderboardBlock :is(tr, li)[data-viewing-bracket="true"] {

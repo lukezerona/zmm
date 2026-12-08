@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { getCommissionerHref, MARCH_MADNESS_HISTORY_PATH, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
 import { History, LogOut, ShieldCheck, UserRound } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   getTournamentStartingScreen,
   setTournamentStartingScreen,
   subscribeToTournamentStartingScreen,
+  type TournamentSport,
 } from "@/lib/tournament-preference";
 import styles from "./march-madness.module.css";
 
@@ -16,8 +17,10 @@ export function AccountMenu({
   isCommissioner,
   commissionerReturnTo = MARCH_MADNESS_PATH,
   commissionerShortcutVisible = false,
+  canNavigateToCommissioner,
   historyShortcutVisible = true,
   startingScreenPreferenceVisible = true,
+  startingScreenSport = "march-madness",
   onOpenHistory,
   onSignOut,
 }: {
@@ -25,15 +28,20 @@ export function AccountMenu({
   isCommissioner?: boolean;
   commissionerReturnTo?: string;
   commissionerShortcutVisible?: boolean;
+  canNavigateToCommissioner?: () => boolean;
   historyShortcutVisible?: boolean;
   startingScreenPreferenceVisible?: boolean;
+  startingScreenSport?: TournamentSport;
   onOpenHistory?: () => void;
   onSignOut: () => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+  const subscribeToStartingScreen = useCallback((onChange: () => void) =>
+    subscribeToTournamentStartingScreen(onChange, startingScreenSport), [startingScreenSport]);
+  const readStartingScreen = useCallback(() => getTournamentStartingScreen(startingScreenSport), [startingScreenSport]);
   const startingScreen = useSyncExternalStore(
-    subscribeToTournamentStartingScreen,
-    getTournamentStartingScreen,
+    subscribeToStartingScreen,
+    readStartingScreen,
     () => "brackets",
   );
   const menuRef = useRef<HTMLDivElement>(null);
@@ -95,10 +103,10 @@ export function AccountMenu({
             <label className={styles.startingScreenOption}>
               <input
                 type="radio"
-                name="starting-screen"
+                name={`starting-screen-${startingScreenSport}`}
                 value="brackets"
                 checked={startingScreen === "brackets"}
-                onChange={() => setTournamentStartingScreen("brackets")}
+                onChange={() => setTournamentStartingScreen("brackets", startingScreenSport)}
               />
               <span>
                 <strong>Brackets</strong>
@@ -108,10 +116,10 @@ export function AccountMenu({
             <label className={styles.startingScreenOption}>
               <input
                 type="radio"
-                name="starting-screen"
+                name={`starting-screen-${startingScreenSport}`}
                 value="spreadsheet"
                 checked={startingScreen === "spreadsheet"}
-                onChange={() => setTournamentStartingScreen("spreadsheet")}
+                onChange={() => setTournamentStartingScreen("spreadsheet", startingScreenSport)}
               />
               <span>
                 <strong>Spreadsheet</strong>
@@ -144,6 +152,9 @@ export function AccountMenu({
                   : ""
               }`}
               href={getCommissionerHref(commissionerReturnTo)}
+              onNavigate={(event) => {
+                if (canNavigateToCommissioner?.() === false) event.preventDefault();
+              }}
               onClick={() => setOpen(false)}
             >
               <ShieldCheck size={16} aria-hidden="true" />

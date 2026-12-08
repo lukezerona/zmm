@@ -1,0 +1,48 @@
+.printRoot { display: none; }
+
+@page zbowl-sheet {
+  size: landscape;
+  margin: 9mm;
+}
+
+@media print {
+  .printRoot {
+    display: block;
+    color: #111;
+    background: white;
+    font: 10pt/1.2 Arial, sans-serif;
+  }
+  .sheet { page: zbowl-sheet; }
+  .sheet + .sheet { break-before: page; }
+  .heading {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 6mm;
+    margin-bottom: 3mm;
+    padding-bottom: 2mm;
+    border-bottom: 1px solid #333;
+  }
+  .heading p { font-size: 9pt; }
+  .heading h1 { font-size: 17pt; }
+  .name span, .footer b { display: inline-block; min-width: 30mm; border-bottom: 1px solid #555; }
+  .rounds { display: grid; gap: 3mm; }
+  .rounds > section { min-width: 0; }
+  .rounds h2 { text-align: center; font-size: 10pt; }
+  .slots { position: relative; height: 127mm; }
+  .game {
+    position: absolute;
+    inset-inline: 0;
+    transform: translateY(-50%);
+    border: 1px solid #555;
+    border-radius: 1mm;
+  }
+  .team { display: flex; align-items: center; gap: 1mm; padding: 0.6mm 1mm; min-height: 4.8mm; font-size: 8pt; }
+  .team + .team { border-top: 1px solid #777; }
+  .team i { flex: 0 0 3mm; font-style: normal; }
+  .footer { display: flex; justify-content: center; gap: 7mm; margin-top: 3mm; }
+  .bowlTable { width: 100%; border-collapse: collapse; }
+  .bowlTable th, .bowlTable td { padding: 1.8mm 2mm; border: 1px solid #777; text-align: left; }
+  .bowlTable tr { break-inside: avoid; }
+  .bowlTable td:last-child { width: 24%; }
+}

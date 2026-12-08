@@ -27,12 +27,13 @@ import {
   WalletCards,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { resolveCommissionerReturnDestination } from "@/lib/tournament-navigation";
+import { BOWL_GAMES_PATH, MARCH_MADNESS_PATH, resolveCommissionerReturnDestination, type CommissionerGame } from "@/lib/tournament-navigation";
 import styles from "./commissioner.module.css";
 
 type CommissionerBracket = {
   id: string;
   seasonYear: number;
+  seasonLabel?: string;
   displayName: string;
   isPrimary: boolean;
   username: string;
@@ -101,7 +102,7 @@ function paidDate(value: string | null) {
   }).format(new Date(value));
 }
 
-export function CommissionerPanel({ returnTo }: { returnTo?: string | string[] }) {
+export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; returnTo?: string | string[] }) {
   const router = useRouter();
   const [brackets, setBrackets] = useState<CommissionerBracket[]>([]);
   const [drafts, setDrafts] = useState<Record<string, PaymentDraft>>({});
@@ -119,7 +120,10 @@ export function CommissionerPanel({ returnTo }: { returnTo?: string | string[] }
   const [launchSending, setLaunchSending] = useState(false);
   const [launchMessage, setLaunchMessage] = useState("");
   const [showLaunchPreview, setShowLaunchPreview] = useState(false);
-  const returnDestination = resolveCommissionerReturnDestination(returnTo);
+  const returnDestination = resolveCommissionerReturnDestination(returnTo, game);
+  const isBowl = game === "bowl-games";
+  const sportName = isBowl ? "Zerona Bowl Games" : "Zerona March Madness";
+  const paymentsEndpoint = isBowl ? "/api/commissioner/payments?pool=z-bowl" : "/api/commissioner/payments";
 
   const accessToken = useCallback(async () => {
     const client = supabase;
@@ -152,7 +156,7 @@ export function CommissionerPanel({ returnTo }: { returnTo?: string | string[] }
           return;
         }
 
-        const response = await fetch("/api/commissioner/payments", {
+        const response = await fetch(paymentsEndpoint, {
           headers: { Authorization: `Bearer ${token}` },
           cache: "no-store",
         });
@@ -194,7 +198,7 @@ export function CommissionerPanel({ returnTo }: { returnTo?: string | string[] }
         setRefreshing(false);
       }
     },
-    [accessToken, router],
+    [accessToken, paymentsEndpoint, router],
   );
 
   const loadLaunchStatus = useCallback(async () => {
@@ -243,11 +247,11 @@ export function CommissionerPanel({ returnTo }: { returnTo?: string | string[] }
     const initialLoad = window.setTimeout(() => {
       void (async () => {
         await loadPayments();
-        await loadLaunchStatus();
+        if (!isBowl) await loadLaunchStatus();
       })();
     }, 0);
     return () => window.clearTimeout(initialLoad);
-  }, [loadLaunchStatus, loadPayments]);
+  }, [isBowl, loadLaunchStatus, loadPayments]);
 
   const summary = useMemo(() => {
     const paid = brackets.filter((bracket) => bracket.isPaid).length;
@@ -270,7 +274,7 @@ export function CommissionerPanel({ returnTo }: { returnTo?: string | string[] }
         bracket.displayName.toLowerCase().includes(normalizedQuery) ||
         bracket.username.toLowerCase().includes(normalizedQuery) ||
         bracket.email?.toLowerCase().includes(normalizedQuery) ||
-        String(bracket.seasonYear).includes(normalizedQuery);
+        (bracket.seasonLabel ?? String(bracket.seasonYear)).toLowerCase().includes(normalizedQuery);
       return matchesFilter && Boolean(matchesQuery);
     });
   }, [brackets, filter, query]);
@@ -311,7 +315,7 @@ export function CommissionerPanel({ returnTo }: { returnTo?: string | string[] }
         return;
       }
 
-      const response = await fetch("/api/commissioner/payments", {
+      const response = await fetch(paymentsEndpoint, {
         method: "PATCH",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -389,7 +393,7 @@ export function CommissionerPanel({ returnTo }: { returnTo?: string | string[] }
 
   async function refreshCommissionerTools() {
     await loadPayments(true);
-    await loadLaunchStatus();
+    if (!isBowl) await loadLaunchStatus();
   }
 
   async function sendTournamentLaunchEmail() {
@@ -477,13 +481,15 @@ export function CommissionerPanel({ returnTo }: { returnTo?: string | string[] }
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <Image
-          src="/zmm-logo.png"
-          alt="Zerona March Madness"
-          width={855}
-          height={483}
-          preload
-        />
+        <Link className={styles.logoLink} href={isBowl ? BOWL_GAMES_PATH : MARCH_MADNESS_PATH} aria-label={`${sportName} Tournament Central`}>
+          <Image
+            src={isBowl ? "/zbowl-logo.png" : "/zmm-logo.png"}
+            alt={sportName}
+            width={isBowl ? 1712 : 855}
+            height={isBowl ? 667 : 483}
+            preload
+          />
+        </Link>
         <div className={styles.headerActions}>
           <Link href={returnDestination.href}>
             <ArrowLeft size={16} aria-hidden="true" />
@@ -499,13 +505,13 @@ export function CommissionerPanel({ returnTo }: { returnTo?: string | string[] }
       <section className={styles.hero}>
         <div>
           <span>COMMISSIONER</span>
-          <h1>Bracket payments</h1>
+          <h1>{isBowl ? "Z-Bowl bracket payments" : "Bracket payments"}</h1>
           <p>Record payment status and private collection notes for each bracket.</p>
         </div>
         <button
           type="button"
           onClick={() => void refreshCommissionerTools()}
-          disabled={refreshing || launchLoading}
+          disabled={refreshing || (!isBowl && launchLoading)}
         >
           <RefreshCw
             className={refreshing ? styles.spinner : undefined}
@@ -516,7 +522,7 @@ export function CommissionerPanel({ returnTo }: { returnTo?: string | string[] }
         </button>
       </section>
 
-      <section
+      {!isBowl && <section
         className={styles.launchPanel}
         id="tournament-launch"
         aria-labelledby="tournament-launch-heading"
@@ -662,7 +668,7 @@ export function CommissionerPanel({ returnTo }: { returnTo?: string | string[] }
             {launchMessage || "Tournament email status is unavailable."}
           </p>
         )}
-      </section>
+      </section>}
 
       <section className={styles.summary} aria-label="Payment summary">
         <div>
@@ -729,7 +735,7 @@ export function CommissionerPanel({ returnTo }: { returnTo?: string | string[] }
                 key={bracket.id}
               >
                 <div className={styles.bracketIdentity}>
-                  <span>{bracket.seasonYear}</span>
+                  <span>{bracket.seasonLabel ?? bracket.seasonYear}</span>
                   <strong>{bracket.displayName}</strong>
                   {bracket.isPrimary && <small>Primary bracket</small>}
                 </div>
@@ -843,7 +849,7 @@ export function CommissionerPanel({ returnTo }: { returnTo?: string | string[] }
         <option value="PayPal" />
       </datalist>
 
-      {showLaunchPreview && launchStatus?.familyPreview && (
+      {!isBowl && showLaunchPreview && launchStatus?.familyPreview && (
         <div
           className={styles.previewBackdrop}
           role="dialog"

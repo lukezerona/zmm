@@ -741,11 +741,11 @@ export default function BracketPage() {
     router.push(getCommissionerHref("/bracket"));
   }
 
-  function canOpenTournamentCentral() {
+  function canLeaveBracket() {
     if (
       dirty &&
       !window.confirm(
-        "This bracket has unsaved changes. Open Tournament Central and discard them?",
+        "This bracket has unsaved changes. Leave and discard them?",
       )
     ) {
       return false;
@@ -756,7 +756,7 @@ export default function BracketPage() {
   }
 
   function openTournamentCentral() {
-    if (canOpenTournamentCentral()) router.push(MARCH_MADNESS_PATH);
+    if (canLeaveBracket()) router.push(MARCH_MADNESS_PATH);
   }
 
   function openHistory() {
@@ -800,7 +800,7 @@ export default function BracketPage() {
       <header className={styles.header}>
         <ZmmHeaderBrand
           className={styles.headerBrand}
-          canNavigateHome={canOpenTournamentCentral}
+          canNavigateHome={canLeaveBracket}
         />
         <div className={styles.headerActions}>
           {isCommissioner && (

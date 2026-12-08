@@ -10,10 +10,16 @@ export function PrintBracketDialog({
   open,
   onClose,
   onSelect,
+  description = "Choose what you want included on the printed bracket.",
+  blankDescription = "First-round teams with empty pick lines",
+  currentDescription = "Print the picks currently displayed",
 }: {
   open: boolean;
   onClose: () => void;
   onSelect: (mode: PrintBracketMode) => void;
+  description?: string;
+  blankDescription?: string;
+  currentDescription?: string;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -56,7 +62,7 @@ export function PrintBracketDialog({
         </div>
         <h2 id="print-bracket-title">Print bracket</h2>
         <p id="print-bracket-description">
-          Choose what you want included on the printed bracket.
+          {description}
         </p>
 
         <div className={styles.options}>
@@ -68,14 +74,14 @@ export function PrintBracketDialog({
             <FileText size={20} aria-hidden="true" />
             <span>
               <strong>Blank bracket</strong>
-              <small>First-round teams with empty pick lines</small>
+              <small>{blankDescription}</small>
             </span>
           </button>
           <button type="button" onClick={() => onSelect("current")}>
             <Printer size={20} aria-hidden="true" />
             <span>
               <strong>Current bracket</strong>
-              <small>Print the picks currently displayed</small>
+              <small>{currentDescription}</small>
             </span>
           </button>
         </div>

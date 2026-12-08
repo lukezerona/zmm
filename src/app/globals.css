@@ -1,6 +1,8 @@
 :root {
   --background: #03080d;
   --foreground: #f5f8fa;
+  --tournament-row-hover: #0a2533;
+  --tournament-owned-row-hover: #0d384d;
 }
 
 html {

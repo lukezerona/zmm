@@ -3,6 +3,7 @@ import styles from "./game-loading-screen.module.css";
 
 const logos = {
   "march-madness": { src: "/zmm-logo.png", width: 856, height: 481, name: "Zerona March Madness" },
+  "bowl-games": { src: "/zbowl-logo.png", width: 1712, height: 667, name: "Zerona Bowl Games" },
 } as const;
 
 export function GameLoadingScreen({ game }: { game: keyof typeof logos }) {

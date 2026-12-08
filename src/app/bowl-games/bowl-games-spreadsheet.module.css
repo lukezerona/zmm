@@ -1,0 +1,65 @@
+.sheet [data-earlier-results-divider="true"] {
+  border-inline-end: 3px solid #3a88ad;
+}
+
+.gameBadge {
+  display: inline-block;
+  margin-bottom: 4px;
+  border: 1px solid #28546b;
+  border-radius: 4px;
+  padding: 2px 4px;
+  color: #c2dce8;
+  font-size: 9px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.gameBadge[data-playoff="true"] {
+  border-color: #3385ac;
+  background: #0b3c58;
+  color: #d6f5ff;
+}
+
+.gameHeader article {
+  width: 100%;
+  min-width: 0;
+}
+
+.gameHeader article > strong {
+  overflow: hidden;
+  padding-block: 3px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gameHeader article > div {
+  min-width: 0;
+}
+
+.gameHeader article > div:not(:first-of-type) {
+  min-height: 31px;
+}
+
+.gameHeader article > div:first-of-type {
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 26px;
+  font-size: 9px;
+}
+
+.gameHeader article > div:first-of-type > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gameHeader article > div:first-of-type > b {
+  max-width: 36%;
+}
+
+@media (max-width: 760px) {
+  .gameHeader article > div:not(:first-of-type) {
+    min-height: 26px;
+  }
+}

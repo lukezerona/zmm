@@ -26,8 +26,16 @@ type BracketRow = {
   season_year: number;
   display_name: string;
   is_primary: boolean;
-  created_at: string;
 };
+
+type BowlEntryRow = {
+  id: string;
+  user_id: string | null;
+  display_name: string;
+  zbowl_seasons: { season_year: number; is_practice: boolean };
+};
+
+type PaymentBracket = Omit<BracketRow, "user_id"> & { user_id: string | null; seasonLabel?: string };
 
 type ProfileRow = {
   user_id: string;
@@ -50,6 +58,13 @@ function jsonError(error: string, status: number) {
     { error },
     { status, headers: noStoreHeaders },
   );
+}
+
+function paymentPool(request: Request) {
+  const pool = new URL(request.url).searchParams.get("pool");
+  if (pool === "z-bowl") return { pool, brackets: "zbowl_entries", payments: "zbowl_entry_payments" } as const;
+  if (pool === null || pool === "zmm") return { pool: "zmm", brackets: "brackets", payments: "bracket_payments" } as const;
+  return null;
 }
 
 async function authorizeCommissioner(
@@ -90,6 +105,8 @@ export async function GET(request: Request) {
 
   const authorization = await authorizeCommissioner(request);
   if (authorization.response) return authorization.response;
+  const pool = paymentPool(request);
+  if (!pool) return jsonError("Unknown tournament pool.", 400);
 
   const admin = getSupabaseAdmin();
   if (!admin) {
@@ -99,16 +116,12 @@ export async function GET(request: Request) {
   try {
     const [bracketsResult, profilesResult, paymentsResult, usersResult] =
       await Promise.all([
-        admin
-          .from("brackets")
-          .select(
-            "id, user_id, season_year, display_name, is_primary, created_at",
-          )
-          .order("season_year", { ascending: false })
-          .order("display_name"),
+        pool.pool === "z-bowl"
+          ? admin.from(pool.brackets).select("id, user_id, display_name, zbowl_seasons!inner(season_year, is_practice)").order("display_name")
+          : admin.from(pool.brackets).select("id, user_id, season_year, display_name, is_primary").order("season_year", { ascending: false }).order("display_name"),
         admin.from("profiles").select("user_id, username"),
         admin
-          .from("bracket_payments")
+          .from(pool.payments)
           .select(
             "bracket_id, is_paid, amount_cents, payment_method, note, paid_at, marked_by, updated_at",
           ),
@@ -146,15 +159,25 @@ export async function GET(request: Request) {
       ]),
     );
 
-    const brackets = (bracketsResult.data as BracketRow[]).map((bracket) => {
+    const paymentBrackets: PaymentBracket[] = pool.pool === "z-bowl"
+      ? (bracketsResult.data as unknown as BowlEntryRow[]).map(({ zbowl_seasons: season, ...entry }) => ({
+          ...entry,
+          season_year: season.season_year,
+          is_primary: false,
+          seasonLabel: `${season.season_year}–${String(season.season_year + 1).slice(-2)}${season.is_practice ? " · Practice" : ""}`,
+        })).sort((a, b) => b.season_year - a.season_year)
+      : bracketsResult.data as BracketRow[];
+
+    const brackets = paymentBrackets.map((bracket) => {
       const payment = payments.get(bracket.id);
       return {
         id: bracket.id,
         seasonYear: bracket.season_year,
+        seasonLabel: bracket.seasonLabel,
         displayName: bracket.display_name,
         isPrimary: bracket.is_primary,
-        username: profiles.get(bracket.user_id) ?? "unknown",
-        email: emails.get(bracket.user_id) ?? null,
+        username: bracket.user_id ? profiles.get(bracket.user_id) ?? "unknown" : "unassigned",
+        email: bracket.user_id ? emails.get(bracket.user_id) ?? null : null,
         isPaid: payment?.is_paid ?? false,
         amountCents: payment?.amount_cents ?? 1000,
         paymentMethod: payment?.payment_method ?? "",
@@ -183,6 +206,8 @@ export async function PATCH(request: Request) {
 
   const authorization = await authorizeCommissioner(request);
   if (authorization.response) return authorization.response;
+  const pool = paymentPool(request);
+  if (!pool) return jsonError("Unknown tournament pool.", 400);
 
   let body: {
     bracketId?: unknown;
@@ -194,6 +219,9 @@ export async function PATCH(request: Request) {
 
   try {
     body = await request.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return jsonError("Invalid payment update.", 400);
+    }
   } catch {
     return jsonError("Invalid payment update.", 400);
   }
@@ -229,12 +257,12 @@ export async function PATCH(request: Request) {
   try {
     const [bracketResult, existingResult] = await Promise.all([
       admin
-        .from("brackets")
+        .from(pool.brackets)
         .select("id")
         .eq("id", bracketId)
         .maybeSingle(),
       admin
-        .from("bracket_payments")
+        .from(pool.payments)
         .select("paid_at")
         .eq("bracket_id", bracketId)
         .maybeSingle(),
@@ -268,7 +296,7 @@ export async function PATCH(request: Request) {
     };
 
     const { data: savedPaymentData, error } = await admin
-      .from("bracket_payments")
+      .from(pool.payments)
       .upsert(
         paymentPayload as never,
         { onConflict: "bracket_id" },

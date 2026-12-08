@@ -18,15 +18,18 @@
   background: #0a1e2a;
 }
 
-.brand:has(.trigger[aria-expanded="true"]) img {
+.brand:has(.trigger[aria-expanded="true"]) .zmmLogo {
+  /* Let the open-state fill show through the logo's opaque dark backdrop. */
   mix-blend-mode: lighten;
 }
 
 .brand img {
   display: block;
-  width: 108px;
   height: auto;
 }
+
+.zmmLogo { width: 108px; }
+.bowlLogo { width: 160px; }
 
 .switcher {
   position: relative;
@@ -118,15 +121,9 @@
   background: #10334a;
 }
 
-.option:disabled {
-  color: #7891a2;
-  cursor: not-allowed;
-}
-
 @media (max-width: 760px) {
-  .brand img {
-    width: 62px;
-  }
+  .zmmLogo { width: 62px; }
+  .bowlLogo { width: 126px; }
 }
 
 @media print {
