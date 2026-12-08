@@ -642,11 +642,22 @@ test("Z-Bowl only links to the picks editor while entries are open", () => {
   assert.equal(showsPicks("central", true), true);
   assert.equal(showsPicks("central", false), false);
   assert.equal(showsPicks("history", true), false);
+  for (const [view, href] of [
+    ["central", "/z-bowl/history"], ["spreadsheet", "/z-bowl/spreadsheet?season=2025"],
+  ]) {
+    const board = nodes(BowlGamesHeader({ username: "familyplayer", view,
+      historyHref: href, onSignOut() {} }));
+    const menu = board.find((node) => node.type === "account-menu");
+    assert.equal(menu.props.historyShortcutVisible, true);
+    assert.equal(menu.props.historyHref, href);
+    assert.ok(!board.some((node) => node.props.href === href));
+  }
   const archive = nodes(BowlGamesHeader({ username: "familyplayer", view: "spreadsheet", archiveYear: 2025,
     isCommissioner: true, spreadsheetAvailable: true, onSignOut() {} }));
   const views = archive.find((node) => node.type === "views").props;
   assert.equal(views.bracketsHref, "/z-bowl/history?season=2025");
   assert.equal(views.spreadsheetHref, "/z-bowl/spreadsheet?season=2025");
+  assert.equal(archive.find((node) => node.type === "account-menu").props.historyShortcutVisible, false);
   assert.ok(archive.some((node) => node.props.href === "/z-bowl/commissioner?returnTo=%2Fz-bowl%2Fspreadsheet%3Fseason%3D2025"));
 });
 
@@ -1587,6 +1598,48 @@ test("both commissioner screens suggest matches as you type and still require co
   }
 });
 
+test("ZMM mobile, desktop, and both printed leaderboards use the same podium ranks", () => {
+  const jsx = (type, props) => ({ type, props });
+  const runtime = { jsx, jsxs: jsx, Fragment: "fragment" };
+  const { LeaderboardRank } = load("src/app/zmm/leaderboard-rank.tsx", { "react/jsx-runtime": runtime });
+  const { PrintableLeaderboard } = load("src/app/zmm/printable-leaderboard.tsx", {
+    "react/jsx-runtime": runtime,
+    "react": { useSyncExternalStore: () => true },
+    "react-dom": { createPortal: (tree) => tree },
+    "./leaderboard-rank": { LeaderboardRank },
+  }, { document: { body: {} } });
+  let mobile = false;
+  const { Leaderboard } = load("src/app/zmm/leaderboard.tsx", {
+    "react/jsx-runtime": runtime,
+    "./leaderboard-rank": { LeaderboardRank },
+    "./printable-leaderboard": { PrintableLeaderboard },
+    "./overflow-name": { OverflowName: "overflow-name" },
+    "./use-mobile-tournament-viewport": { useMobileTournamentViewport: () => mobile },
+  });
+  const rows = [1, 2, 3, 4].map((rank) => ({
+    rank, bracketId: `entry-${rank}`, displayName: `Player ${rank}`, username: `player${rank}`,
+    ownerUserId: "account", points: 50, possiblePointsRemaining: 0, champion: "Team",
+    tiebreaker: 70, correctPicks: 20, completedGames: 30, correctPercentage: 66.7, prize: 0,
+  }));
+  const ranksIn = (tree) => nodes(tree).filter(({ type }) => type === LeaderboardRank)
+    .map(({ props }) => LeaderboardRank(props));
+  const assertMedals = (ranks, iconSize) => {
+    assert.deepEqual(ranks.map(({ props }) => [props["data-place"], props.children[0]?.type]), [
+      [1, "Crown"], [2, "Medal"], [3, "Medal"], [undefined, undefined],
+    ]);
+    assert.ok(ranks.slice(0, 3).every(({ props }) => props.children[0].props.size === iconSize));
+  };
+  for (const device of ["desktop", "phone"]) {
+    mobile = device === "phone";
+    assertMedals(ranksIn(Leaderboard({ rows, seasonYear: 2025, currentUserId: "account" })), 11);
+    for (const brandAbbreviation of ["ZMM", "Z-Bowl"]) {
+      assertMedals(ranksIn(PrintableLeaderboard({
+        rows, seasonYear: 2025, printDevice: device, brandAbbreviation,
+      })), "0.95em");
+    }
+  }
+});
+
 test("history links stay under /zmm and retain the selected season", () => {
   const { getMarchMadnessHistoryPath, getMarchMadnessSpreadsheetPath } = tournamentNavigation;
   assert.equal(getMarchMadnessHistoryPath(), "/zmm/history");
@@ -1721,7 +1774,7 @@ test("the profile menu signs out locally by default and requires confirmation to
   }, {
     window: { confirm: (message) => { prompts.push(message); return confirmed; } },
   });
-  const render = () => {
+  const render = (accountMenuProps = {}) => {
     hook = 0;
     return AccountMenu({
       profile: { user_id: userId, username: "familyplayer" },
@@ -1729,6 +1782,7 @@ test("the profile menu signs out locally by default and requires confirmation to
         scopes.push(scope);
         if (fail) throw new Error("sign-out failed");
       },
+      ...accountMenuProps,
     });
   };
 
@@ -1741,6 +1795,20 @@ test("the profile menu signs out locally by default and requires confirmation to
   const dialog = nodes(render()).find((node) => node.props.role === "dialog");
   assert.ok(nodes(dialog).some((node) =>
     Array.isArray(node.props.children) && node.props.children.join("") === "@familyplayer"));
+  const history = (props) => nodes(render(props)).filter((node) => Array.isArray(node.props.children) &&
+    node.props.children.includes("History"));
+  assert.equal(history()[0].props.href, "/zmm/history");
+  for (const href of ["/zmm/spreadsheet?season=2025", "/z-bowl/history", "/z-bowl/spreadsheet?season=2025"]) {
+    const links = history({ historyHref: href });
+    assert.equal(links.length, 1);
+    assert.equal(links[0].props.href, href);
+  }
+  assert.equal(history({ historyHref: null })[0].props.disabled, true);
+  assert.equal(history({ historyShortcutVisible: false }).length, 0);
+  const navigation = [];
+  history({ historyHref: "/zmm/spreadsheet?season=2025",
+    onOpenHistory: () => navigation.push("open") })[0].props.onNavigate({ preventDefault() { navigation.push("prevent"); } });
+  assert.deepEqual(navigation, ["prevent", "open"]);
   const local = nodes(dialog).find((node) => node.type === "button" && node.props.children.includes("Sign out"));
   const global = nodes(dialog).find((node) => node.type === "button" && node.props.children === "Sign out everywhere");
   await global.props.onClick();

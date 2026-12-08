@@ -1,7 +1,8 @@
 "use client";
 
-import { CircleX, Crown, Medal, Printer, Trophy } from "lucide-react";
+import { CircleX, Printer, Trophy } from "lucide-react";
 import type { ReactNode } from "react";
+import { LeaderboardRank } from "./leaderboard-rank";
 import { OverflowName } from "./overflow-name";
 import { PrintableLeaderboard, printLeaderboardSheet } from "./printable-leaderboard";
 import { LeaderboardEntry } from "./tournament-types";
@@ -12,12 +13,6 @@ const MONEY_FORMATTER = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
 });
-
-function RankIcon({ rank }: { rank: number }) {
-  if (rank === 1) return <Crown size={15} aria-hidden="true" />;
-  if (rank <= 3) return <Medal size={15} aria-hidden="true" />;
-  return null;
-}
 
 function ChampionPick({ entry }: { entry: LeaderboardEntry }) {
   return (
@@ -196,15 +191,7 @@ export function Leaderboard({
                 data-viewing-bracket={isSelected || undefined}
               >
                 <td>
-                  <span
-                    className={`${styles.rank} ${
-                      entry.rank <= 3 ? styles.paidRank : ""
-                    }`}
-                    aria-label={`Place ${entry.rank}`}
-                  >
-                    <RankIcon rank={entry.rank} />
-                    {entry.rank}
-                  </span>
+                  <LeaderboardRank rank={entry.rank} className={styles.rank} />
                 </td>
                 <td className={styles.playerTableIdentity}>
                   <BracketIdentity
@@ -279,15 +266,7 @@ export function Leaderboard({
               }`}
             >
               <div className={styles.leaderboardEntryHeading}>
-                <span
-                  className={`${styles.rank} ${
-                    entry.rank <= 3 ? styles.paidRank : ""
-                  }`}
-                  aria-label={`Place ${entry.rank}`}
-                >
-                  <RankIcon rank={entry.rank} />
-                  {entry.rank}
-                </span>
+                <LeaderboardRank rank={entry.rank} className={styles.rank} />
                 <div className={styles.playerIdentity}>
                   <BracketIdentity
                     entry={entry}

@@ -1,6 +1,6 @@
 "use client";
 
-import { CloudRain, Crown, History, Medal, Printer, RefreshCw, Trophy } from "lucide-react";
+import { CloudRain, Crown, Medal, Printer, RefreshCw, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -130,10 +130,6 @@ export function BowlGamesSpreadsheet({ season, games, standings, rows, archives,
           <h2>{isArchive ? `${season.season_year} Family Spreadsheet` : "Family Spreadsheet"}</h2>
         </div>
         <div className={styles.toolbarRight}>
-          {!isArchive && (
-            archives.length ? <Link className={styles.archiveButton} href={getBowlSpreadsheetPath(archives[0].season_year)}><History size={14} aria-hidden="true" /> Previous years</Link> :
-              <button type="button" className={styles.rainManButton} disabled title="No completed seasons yet"><History size={14} aria-hidden="true" /> Previous years</button>
-          )}
           {isArchive && (currentSpreadsheetAvailable ? (
             <Link className={styles.rainManButton} href={getBowlSpreadsheetPath()}><Trophy size={14} aria-hidden="true" /> Back to current</Link>
           ) : <button type="button" className={styles.rainManButton} disabled title="The current spreadsheet opens after entries lock."><Trophy size={14} aria-hidden="true" /> Back to current</button>)}

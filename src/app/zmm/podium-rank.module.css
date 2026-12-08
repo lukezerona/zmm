@@ -1,0 +1,47 @@
+.medal[data-place="1"] {
+  --medal-ink: #ffe08a;
+  --medal-fill: #4a3515;
+  --medal-border: #b48b34;
+  --medal-print-ink: #805600;
+}
+
+.medal[data-place="2"] {
+  --medal-ink: #e4eff8;
+  --medal-fill: #303e4b;
+  --medal-border: #8295a8;
+  --medal-print-ink: #485664;
+}
+
+.medal[data-place="3"] {
+  --medal-ink: #ffd0a9;
+  --medal-fill: #4a2d20;
+  --medal-border: #ac7450;
+  --medal-print-ink: #894e30;
+}
+
+.medal.leaderboard[data-place] {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 1px 2px;
+  border: 1px solid var(--medal-border);
+  border-radius: 5px;
+  background: var(--medal-fill);
+  color: var(--medal-ink);
+  line-height: 1.2;
+}
+
+.medal.printed[data-place] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2em;
+  color: var(--medal-print-ink);
+  vertical-align: middle;
+}
+
+.medal > svg {
+  flex: none;
+}

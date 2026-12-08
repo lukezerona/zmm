@@ -555,22 +555,8 @@ thead .stickyCell {
   font-weight: 950;
 }
 
-.podiumRank[data-place="1"] {
-  --medal-ink: #ffe08a;
-  --medal-fill: #4a3515;
-  --medal-border: #b48b34;
-}
-
-.podiumRank[data-place="2"] {
-  --medal-ink: #e4eff8;
-  --medal-fill: #303e4b;
-  --medal-border: #8295a8;
-}
-
-.podiumRank[data-place="3"] {
-  --medal-ink: #ffd0a9;
-  --medal-fill: #4a2d20;
-  --medal-border: #ac7450;
+.podiumRank {
+  composes: medal from "../podium-rank.module.css";
 }
 
 .podiumRank[data-place] {

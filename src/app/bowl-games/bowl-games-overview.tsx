@@ -1,6 +1,6 @@
 "use client";
 
-import { History, House, PanelRightOpen, Printer } from "lucide-react";
+import { House, PanelRightOpen, Printer } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
@@ -9,7 +9,7 @@ import EntryDeadlineCountdown from "@/components/entry-deadline-countdown";
 import { GameLoadingScreen } from "@/components/game-loading-screen";
 import { isCommissionerUser } from "@/lib/commissioner";
 import { supabase } from "@/lib/supabase";
-import { BOWL_GAMES_PATH, BOWL_HISTORY_PATH, BOWL_PICKS_PATH, BOWL_SIGN_IN_PATH, getBowlHistoryPath } from "@/lib/tournament-navigation";
+import { BOWL_GAMES_PATH, BOWL_HISTORY_PATH, BOWL_PICKS_PATH, BOWL_SIGN_IN_PATH, getBowlHistoryPath, getBowlSpreadsheetPath } from "@/lib/tournament-navigation";
 import { getTournamentStartingPath } from "@/lib/tournament-preference";
 import { buildZBowlLeaderboard, deriveZBowlBoard, deriveZBowlResults, getConfirmedZBowlPlayoffMatchups, getZBowlPickOutcomes, isZBowlLocked, type ZBowlGame, type ZBowlSeason, type ZBowlStandings } from "@/lib/zbowl";
 import { archivedBowlSeasons, bowlSeasonGames, bowlStandings, currentBowlSeason } from "./bowl-games-data";
@@ -310,8 +310,12 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
     <p className={styles.practiceNotice}><strong>{season.label}</strong> · Example schedule. No official entries are being accepted.</p>
   ) : null;
   const archiveYear = isArchive ? season?.season_year ?? requestedSeasonYear : null;
+  const latestArchive = archives[0];
+  const historyHref = view === "spreadsheet"
+    ? latestArchive ? getBowlSpreadsheetPath(latestArchive.season_year) : null
+    : latestArchive || (championshipFinal && !season?.is_practice) ? BOWL_HISTORY_PATH : null;
   const header = <BowlGamesHeader username={username} view={view} picksOpen={picksOpen} isCommissioner={isCommissioner}
-    archiveYear={archiveYear} spreadsheetAvailable={standings.locked} onSignOut={signOut} />;
+    archiveYear={archiveYear} spreadsheetAvailable={standings.locked} historyHref={historyHref} onSignOut={signOut} />;
 
   if (loading || redirectToPicks || (useStartingScreen && !error)) return <GameLoadingScreen game="bowl-games" />;
 
@@ -346,13 +350,6 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
         {view === "central" ? (
           <div className={styles.overviewIntro}>
             <h1>Welcome back, <em>@{username}</em>.</h1>
-            {archives.length > 0 || (championshipFinal && !season?.is_practice) ? (
-              <Link className={zmm.historyAction} href={BOWL_HISTORY_PATH}><History size={16} aria-hidden="true" /> Previous years</Link>
-            ) : (
-              <button className={zmm.historyAction} type="button" disabled title="No completed seasons are available yet">
-                <History size={16} aria-hidden="true" /> Previous years
-              </button>
-            )}
           </div>
         ) : (
           <section className={`${zmm.historyHero} ${styles.overviewHistoryIntro}`}>

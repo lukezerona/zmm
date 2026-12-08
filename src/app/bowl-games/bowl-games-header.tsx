@@ -9,7 +9,7 @@ import { TournamentViewSwitcher } from "../zmm/view-switcher";
 import zmm from "../zmm/march-madness.module.css";
 import styles from "./bowl-games.module.css";
 
-export function BowlGamesHeader({ username, view, picksOpen, isCommissioner, allowLeaving, onSignOut, archiveYear = null, spreadsheetAvailable = false }: {
+export function BowlGamesHeader({ username, view, picksOpen, isCommissioner, allowLeaving, onSignOut, archiveYear = null, spreadsheetAvailable = false, historyHref = null }: {
   username: string;
   view: "picks" | "central" | "history" | "spreadsheet";
   picksOpen?: boolean;
@@ -18,6 +18,7 @@ export function BowlGamesHeader({ username, view, picksOpen, isCommissioner, all
   onSignOut: (scope: AccountSignOutScope) => Promise<void>;
   archiveYear?: number | null;
   spreadsheetAvailable?: boolean;
+  historyHref?: string | null;
 }) {
   const canMakePicks = view === "central" && picksOpen;
   const bracketsHref = view === "history" || archiveYear !== null ? getBowlHistoryPath(archiveYear) : BOWL_GAMES_PATH;
@@ -31,7 +32,8 @@ export function BowlGamesHeader({ username, view, picksOpen, isCommissioner, all
   const accountMenu = username && <AccountMenu profile={{ username }} onSignOut={onSignOut}
     isCommissioner={isCommissioner} commissionerReturnTo={returnTo} commissionerShortcutVisible
     canNavigateToCommissioner={allowLeaving}
-    historyShortcutVisible={false} startingScreenSport="bowl-games" />;
+    historyShortcutVisible={view === "central" || (view === "spreadsheet" && archiveYear === null)}
+    historyHref={historyHref} startingScreenSport="bowl-games" />;
 
   if (view !== "picks") {
     return (

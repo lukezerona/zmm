@@ -3,6 +3,7 @@
 import { CircleX, Trophy } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { LeaderboardRank } from "./leaderboard-rank";
 import type { LeaderboardEntry } from "./tournament-types";
 import styles from "./printable-leaderboard.module.css";
 
@@ -130,7 +131,7 @@ export function PrintableLeaderboard({
 
               return (
                 <tr key={entry.bracketId}>
-                  <td className={styles.place}>{entry.rank ?? "—"}</td>
+                  <td className={styles.place}><LeaderboardRank rank={entry.rank} printed /></td>
                   <td className={styles.participant}>
                     <strong>
                       {entry.displayName}

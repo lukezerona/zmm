@@ -1,8 +1,9 @@
 "use client";
 
-import { CircleX, Crown, Medal, PanelRightClose, Printer, RefreshCw, Trophy } from "lucide-react";
+import { CircleX, PanelRightClose, Printer, RefreshCw, Trophy } from "lucide-react";
 import { useMemo } from "react";
 import { ZBOWL_BUY_IN, type buildZBowlLeaderboard } from "@/lib/zbowl";
+import { LeaderboardRank } from "../zmm/leaderboard-rank";
 import { OverflowName } from "../zmm/overflow-name";
 import { PrintableLeaderboard, printLeaderboardSheet } from "../zmm/printable-leaderboard";
 import { useMobileTournamentViewport } from "../zmm/use-mobile-tournament-viewport";
@@ -12,16 +13,6 @@ import styles from "./bowl-games.module.css";
 type Row = ReturnType<typeof buildZBowlLeaderboard>[number];
 const MONEY_FORMATTER = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const UPDATE_TIME_FORMATTER = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
-
-function Rank({ rank }: { rank: Row["rank"] }) {
-  return (
-    <span className={`${zmm.rank} ${rank <= 3 ? zmm.paidRank : ""}`} aria-label={`Place ${rank}`}>
-      {rank === 1 ? <Crown size={15} aria-hidden="true" />
-        : rank <= 3 ? <Medal size={15} aria-hidden="true" /> : null}
-      {rank}
-    </span>
-  );
-}
 
 function EntryIdentity({ row, active, locked, onSelect, showPaymentStatus, viewerUsername }: {
   row: Row; active: boolean; locked: boolean; onSelect: (id: string) => void; showPaymentStatus: boolean;
@@ -164,7 +155,7 @@ export function BowlGamesLeaderboard({
                 <li key={row.id} data-active={active || undefined}
                   className={`${zmm.leaderboardEntry} ${row.isMine ? zmm.currentPlayerEntry : ""}`}>
                   <div className={zmm.leaderboardEntryHeading}>
-                    <Rank rank={row.rank} />
+                    <LeaderboardRank rank={row.rank} className={zmm.rank} />
                     <div className={zmm.playerIdentity}><EntryIdentity {...{ row, active, locked, onSelect, showPaymentStatus, viewerUsername }} /></div>
                     <div className={zmm.pointsSummary}><span>Points</span><strong>{row.points}</strong></div>
                   </div>
@@ -198,7 +189,7 @@ export function BowlGamesLeaderboard({
                   const active = locked && row.id === selected;
                   return (
                     <tr key={row.id} className={row.isMine ? zmm.currentPlayerRow : undefined} data-active={active || undefined}>
-                      <td><Rank rank={row.rank} /></td>
+                      <td><LeaderboardRank rank={row.rank} className={zmm.rank} /></td>
                       <td className={zmm.playerTableIdentity}><EntryIdentity {...{ row, active, locked, onSelect, showPaymentStatus, viewerUsername }} /></td>
                       <td className={zmm.tablePoints}>{row.points}</td>
                       <td>{row.maxPoints}</td>

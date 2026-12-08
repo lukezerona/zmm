@@ -21,6 +21,7 @@ export function AccountMenu({
   commissionerShortcutVisible = false,
   canNavigateToCommissioner,
   historyShortcutVisible = true,
+  historyHref = MARCH_MADNESS_HISTORY_PATH,
   startingScreenPreferenceVisible = true,
   startingScreenSport = "march-madness",
   onOpenHistory,
@@ -32,6 +33,7 @@ export function AccountMenu({
   commissionerShortcutVisible?: boolean;
   canNavigateToCommissioner?: () => boolean;
   historyShortcutVisible?: boolean;
+  historyHref?: string | null;
   startingScreenPreferenceVisible?: boolean;
   startingScreenSport?: TournamentSport;
   onOpenHistory?: () => void;
@@ -147,21 +149,27 @@ export function AccountMenu({
             </label>
           </fieldset>}
 
-          {historyShortcutVisible && (
+          {historyShortcutVisible && (historyHref ? (
             <Link
               className={styles.accountHistoryLink}
-              href={MARCH_MADNESS_HISTORY_PATH}
-              onClick={(event) => {
-                setOpen(false);
+              href={historyHref}
+              prefetch={onOpenHistory ? false : undefined}
+              onClick={() => setOpen(false)}
+              onNavigate={(event) => {
                 if (!onOpenHistory) return;
                 event.preventDefault();
                 onOpenHistory();
               }}
             >
               <History size={16} aria-hidden="true" />
-              Tournament history
+              History
             </Link>
-          )}
+          ) : (
+            <button className={styles.accountHistoryLink} type="button" disabled title="No completed seasons are available yet">
+              <History size={16} aria-hidden="true" />
+              History
+            </button>
+          ))}
 
           {isCommissioner && (
             <Link

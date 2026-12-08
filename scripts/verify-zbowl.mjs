@@ -343,10 +343,20 @@ test("leaderboard shows provisional prizes and only available usernames on deskt
   const jsx = (type, props) => ({ type, props });
   let mobile = false;
   const PrintableLeaderboard = "printable-leaderboard";
+  const rankSource = readFileSync(new URL("../src/app/zmm/leaderboard-rank.tsx", import.meta.url), "utf8");
+  const rankExports = {};
+  runInNewContext(ts.transpileModule(rankSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, { exports: rankExports, require: (path) => {
+    if (path === "react/jsx-runtime") return { jsx, jsxs: jsx };
+    if (path === "lucide-react") return { Crown: "crown-icon", Medal: "medal-icon" };
+    return { default: {} };
+  } });
   runInNewContext(outputText, { exports, require: (path) => {
     if (path === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
     if (path === "react") return { useMemo: (fn) => fn() };
     if (path === "@/lib/zbowl") return rules;
+    if (path.endsWith("/leaderboard-rank")) return rankExports;
     if (path.endsWith("/overflow-name")) return { OverflowName: ({ text }) => text };
     if (path.endsWith("/printable-leaderboard")) return { PrintableLeaderboard };
     if (path.endsWith("/use-mobile-tournament-viewport")) return { useMobileTournamentViewport: () => mobile };
@@ -387,6 +397,15 @@ test("leaderboard shows provisional prizes and only available usernames on deskt
       rows: archiveRows, locked: true, seasonYear: 2025, viewerUsername: "different-viewer",
     })));
     assert.deepEqual(handles(archive), ["@luke"], "history shows a linked account handle and skips unassigned entries");
+    const podiumView = Array.from(nodes(exports.BowlGamesLeaderboard({
+      rows: [1, 2, 3, 4].map((rank) => ({ ...archiveRows[0], id: `place-${rank}`, rank })),
+      locked: true, seasonYear: 2025,
+    })));
+    assert.deepEqual(podiumView.filter(({ props }) => props["data-place"]).map(({ props }) =>
+      [props["data-place"], props.children[0].type]), [
+      [1, "crown-icon"], [2, "medal-icon"], [3, "medal-icon"],
+    ]);
+    assert.ok(podiumView.some(({ props }) => props["aria-label"] === "Place 4" && !props["data-place"]));
   }
 });
 

@@ -8,7 +8,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   CloudRain,
   Crown,
-  History,
   LoaderCircle,
   Medal,
   Printer,
@@ -777,6 +776,9 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
   }
 
   const spreadsheetHref = getMarchMadnessSpreadsheetPath(historySeasonYear);
+  const spreadsheetHistoryHref = historyYears.length > 0
+    ? getMarchMadnessSpreadsheetPath(historyYears[0])
+    : null;
 
   return (
     <main className={styles.page}>
@@ -806,6 +808,9 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
             isCommissioner={isCommissioner}
             commissionerReturnTo={spreadsheetHref}
             commissionerShortcutVisible
+            historyShortcutVisible={historySeasonYear === null}
+            historyHref={spreadsheetHistoryHref}
+            onOpenHistory={spreadsheetHistoryHref ? () => window.location.assign(spreadsheetHistoryHref) : undefined}
             onSignOut={signOut}
           />
         </div>
@@ -826,16 +831,6 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
             </h2>
           </div>
           <div className={styles.toolbarRight}>
-            {/* Use document navigation for season changes, including visits through legacy redirects. */}
-            {historySeasonYear === null && historyYears.length > 0 && (
-              <a
-                className={styles.archiveButton}
-                href={getMarchMadnessSpreadsheetPath(historyYears[0])}
-              >
-                <History size={14} aria-hidden="true" />
-                Previous years
-              </a>
-            )}
             {historySeasonYear !== null && (
               currentSpreadsheetAvailable ? (
                 <a
