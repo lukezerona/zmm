@@ -156,7 +156,6 @@ export function BowlGamesLeaderboard({
             </div>
           )}
         </div>
-        {!locked && <p className={styles.standingsEmpty}>Picks hidden until entries lock. Payouts are provisional.</p>}
         {rows.length === 0 ? <p className={styles.standingsEmpty}>No saved brackets yet.</p> : mobile ? (
           <ol className={`${zmm.mobileLeaderboardList} ${styles.standingsMobile}`} tabIndex={0} aria-label="Family standings">
             {rows.map((row) => {
