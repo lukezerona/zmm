@@ -388,8 +388,10 @@ test("invite setup with a regular email still creates a username and can sign in
   assert.deepEqual(await res.json(), { accessToken: "fixture-access", refreshToken: "fixture-refresh" });
 });
 
-test("an account with a regular email can create a primary bracket and an extra family bracket under the same user ID", async () => {
+test("ZMM opens an unsaved first draft, saves it once, then updates it and adds family brackets", async () => {
   const written = [];
+  const updates = [];
+  let rejectFirstSave = true;
   const row = { id: userId, email };
   function query(data) {
     return {
@@ -405,16 +407,33 @@ test("an account with a regular email can create a primary bracket and an extra 
       if (table === "espn_games") return query([]);
       if (table === "tournament_region_pairings") return query({ season_year: 2027 });
       assert.equal(table, "brackets");
-      return { ...query([]), insert(data) {
-        assert.equal(data.user_id, userId);
-        assert.equal("email" in data, false);
-        written.push(data);
-        return query({ ...data, id: "bracket-" + written.length, is_primary: written.length === 1 });
-      } };
+      return {
+        ...query([]),
+        insert(data) {
+          assert.equal(data.user_id, userId);
+          assert.equal("email" in data, false);
+          if (rejectFirstSave) {
+            rejectFirstSave = false;
+            return { ...query(null), single: async () => ({ data: null, error: { code: "23505" } }) };
+          }
+          written.push(data);
+          return query({ ...data, id: "bracket-" + written.length, is_primary: written.length === 1 });
+        },
+        update(data) {
+          updates.push(data);
+          const updated = query({ ...written[0], ...data, id: "bracket-1", is_primary: true });
+          updated.eq = function (column, value) {
+            assert.equal(value, { id: "bracket-1", user_id: userId }[column]);
+            return this;
+          };
+          return updated;
+        },
+      };
     },
   };
   const ui = renderWithHooks("src/app/bracket/picks-page.tsx", {
     ...navigation,
+    "@/lib/entry-countdown": entryCountdown,
     "@/lib/supabase": { supabase },
     "@/lib/commissioner": { isCommissionerUser: () => false },
     "@/lib/tournament-lifecycle": {
@@ -434,14 +453,45 @@ test("an account with a regular email can create a primary bracket and an extra 
   });
   ui.render();
   await ui.runEffects();
-  assert.equal(written.length, 1);
+  assert.equal(written.length, 0);
   const find = (predicate) => nodes(ui.render()).find((node) => predicate(node.props));
+  const byLabel = (label) => find((props) => props["aria-label"] === label);
+  assert.equal(byLabel("Choose a family bracket").props.value, "");
+  assert.equal(byLabel("Save bracket").props.disabled, false);
+  assert.equal(byLabel("Add another family bracket").props.disabled, true);
+
+  byLabel("Rename familyplayer bracket").props.onClick();
+  byLabel("Family bracket name").props.onChange({ target: { value: "Alex" } });
+  find((props) => typeof props.onSubmit === "function").props.onSubmit(submit);
+  assert.equal(written.length, 0);
+  const board = () => find((props) => typeof props.onTiebreakerChange === "function");
+  board().props.onPick("east-r1-0", "team:1");
+  board().props.onTiebreakerChange("140");
+  await byLabel("Save bracket").props.onClick();
+  assert.equal(written.length, 0);
+  assert.equal(byLabel("Choose a family bracket").props.value, "");
+  assert.equal(byLabel("Save bracket").props.disabled, false);
+  await byLabel("Save bracket").props.onClick();
+  assert.equal(written.length, 1);
+  assert.equal(byLabel("Choose a family bracket").props.value, "bracket-1");
+  assert.equal(byLabel("Bracket saved").props.disabled, true);
+  assert.equal(written[0].display_name, "Alex");
+  assert.equal(written[0].picks["east-r1-0"], "team:1");
+  assert.equal(written[0].tiebreaker_total, 140);
+
+  board().props.onTiebreakerChange("151");
+  await byLabel("Save bracket").props.onClick();
+  assert.equal(written.length, 1);
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].tiebreaker_total, 151);
+  assert.equal(byLabel("Add another family bracket").props.disabled, false);
   find((props) => props["aria-label"] === "Add another family bracket").props.onClick();
   find((props) => props["aria-label"] === "New bracket display name").props.onChange({ target: { value: "Morgan" } });
   const create = find((props) => typeof props.onSubmit === "function" && nodes(props.children).some((node) => node.props.value === "blank"));
   await create.props.onSubmit(submit);
-  assert.deepEqual(written.map((data) => data.display_name), ["familyplayer", "Morgan"]);
-  assert.equal(written.every((data) => data.season_year === 2027 && Object.keys(data.picks).length === 0), true);
+  assert.deepEqual(written.map((data) => data.display_name), ["Alex", "Morgan"]);
+  assert.equal(written.every((data) => data.season_year === 2027), true);
+  assert.equal(Object.keys(written[1].picks).length, 0);
 });
 
 test("March Madness uses /zmm while open entries and saved spreadsheet preferences still take priority", () => {

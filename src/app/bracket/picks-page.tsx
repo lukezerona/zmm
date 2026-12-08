@@ -51,6 +51,8 @@ import {
 import styles from "./bracket.module.css";
 
 const TOTAL_PICKS = 63;
+const SAVED_BRACKET_FIELDS =
+  "id, user_id, season_year, display_name, is_primary, picks, tiebreaker_total, created_at, updated_at";
 const ENTRY_WARNING_WINDOW_MS = 24 * 60 * 60 * 1_000;
 const VENMO_PAYMENT_MESSAGE =
   "Bracket saved! Please send the $10 entry fee on Venmo to @Luke-Zerona.";
@@ -231,9 +233,7 @@ export default function BracketPage() {
             ]),
           client
             .from("brackets")
-            .select(
-              "id, user_id, season_year, display_name, is_primary, picks, tiebreaker_total, created_at, updated_at",
-            )
+            .select(SAVED_BRACKET_FIELDS)
             .eq("user_id", userData.user.id)
             .eq("season_year", activeSeasonYear)
             .order("is_primary", { ascending: false })
@@ -281,30 +281,9 @@ export default function BracketPage() {
           activeSeasonYear,
           pairingResult.data as TournamentRegionPairingRow,
         );
-        let entries = (bracketResult.data ?? []) as SavedBracket[];
-        if (entries.length === 0) {
-          const { data: firstBracket, error: firstBracketError } = await client
-            .from("brackets")
-            .insert({
-              user_id: userData.user.id,
-              season_year: activeSeasonYear,
-              display_name: profile.username,
-              picks: {},
-              tiebreaker_total: null,
-            })
-            .select(
-              "id, user_id, season_year, display_name, is_primary, picks, tiebreaker_total, created_at, updated_at",
-            )
-            .single();
-
-          if (firstBracketError || !firstBracket) {
-            throw new Error(
-              firstBracketError?.message ?? "Could not create the first bracket",
-            );
-          }
-          entries = [firstBracket as SavedBracket];
-        }
+        const entries = (bracketResult.data ?? []) as SavedBracket[];
         const saved = entries[0];
+        const initialName = saved?.display_name ?? profile.username;
         const deadlineTimestamp = lifecycle.entryDeadline
           ? new Date(lifecycle.entryDeadline).getTime()
           : Number.NaN;
@@ -316,9 +295,9 @@ export default function BracketPage() {
         setIsCommissioner(isCommissionerUser(userData.user));
         setUsername(profile.username);
         setSavedBrackets(entries);
-        setActiveBracketId(saved.id);
-        setDisplayName(saved.display_name);
-        setDisplayNameDraft(saved.display_name);
+        setActiveBracketId(saved?.id ?? "");
+        setDisplayName(initialName);
+        setDisplayNameDraft(initialName);
         setSeasonYear(activeSeasonYear);
         setEntryDeadline(lifecycle.entryDeadline);
         setModel(tournament);
@@ -384,6 +363,8 @@ export default function BracketPage() {
   const activeBracket = savedBrackets.find(
     (savedBracket) => savedBracket.id === activeBracketId,
   );
+  const busy = saving || savingName || creatingBracketMode !== null || deletingBracket;
+  const canSave = !locked && !busy && !editingName && (!activeBracketId || dirty);
 
   function openSavedBracket(savedBracket: SavedBracket) {
     if (!model) return;
@@ -405,6 +386,7 @@ export default function BracketPage() {
   }
 
   function selectBracket(bracketId: string) {
+    if (busy) return;
     const nextBracket = savedBrackets.find(
       (savedBracket) => savedBracket.id === bracketId,
     );
@@ -421,7 +403,7 @@ export default function BracketPage() {
   }
 
   function chooseWinner(matchupId: string, entryId: string) {
-    if (!model || locked) return;
+    if (!model || locked || busy) return;
 
     setPicks((current) =>
       sanitizePicks(model, { ...current, [matchupId]: entryId }),
@@ -432,7 +414,7 @@ export default function BracketPage() {
   }
 
   function clearWinner(matchupId: string) {
-    if (!model || locked) return;
+    if (!model || locked || busy) return;
 
     setPicks((current) => {
       const nextPicks = { ...current };
@@ -448,15 +430,25 @@ export default function BracketPage() {
     event.preventDefault();
     const client = supabase;
     const cleanName = displayNameDraft.trim();
+    if (locked || busy) return;
 
     if (
       !client ||
       !userId ||
-      !activeBracketId ||
       cleanName.length < 1 ||
       cleanName.length > 50
     ) {
       setMessage("Display names must be between 1 and 50 characters.");
+      return;
+    }
+
+    if (!activeBracketId) {
+      setDisplayName(cleanName);
+      setDisplayNameDraft(cleanName);
+      setEditingName(false);
+      if (cleanName !== displayName) setDirty(true);
+      setSaveSucceeded(false);
+      setMessage("");
       return;
     }
 
@@ -495,6 +487,7 @@ export default function BracketPage() {
   async function addBracket(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const client = supabase;
+    if (locked || busy || !activeBracketId) return;
     const cleanName = newBracketName.trim();
     const submitter = (event.nativeEvent as SubmitEvent)
       .submitter as HTMLButtonElement | null;
@@ -542,9 +535,7 @@ export default function BracketPage() {
         picks: copyCurrent ? picks : {},
         tiebreaker_total: copiedTiebreaker,
       })
-      .select(
-        "id, user_id, season_year, display_name, is_primary, picks, tiebreaker_total, created_at, updated_at",
-      )
+      .select(SAVED_BRACKET_FIELDS)
       .single();
     setCreatingBracketMode(null);
 
@@ -572,6 +563,8 @@ export default function BracketPage() {
     const client = supabase;
     if (
       !client ||
+      locked ||
+      busy ||
       !activeBracket ||
       activeBracket.is_primary ||
       savedBrackets.length <= 1
@@ -613,13 +606,14 @@ export default function BracketPage() {
 
   async function saveBracket() {
     const client = supabase;
-    if (!client || !userId || !activeBracketId) return;
-    if (locked) {
+    if (!client || !userId || busy || editingName) return;
+    if (locked || (entryDeadline && Date.parse(entryDeadline) <= Date.now())) {
       setMessage(
         "Entries are locked because the Round of 64 has started. Your saved picks cannot be changed.",
       );
       return;
     }
+    if (!canSave) return;
 
     const total = tiebreaker === "" ? null : Number(tiebreaker);
     if (total !== null && (!Number.isInteger(total) || total < 0)) {
@@ -633,21 +627,28 @@ export default function BracketPage() {
     setSaving(true);
     setSaveSucceeded(false);
     setMessage("");
-    const savedAt = new Date().toISOString();
-    const { data: updatedBracket, error: saveError } = await client
-      .from("brackets")
-      .update({
-        picks,
-        tiebreaker_total: total,
-        updated_at: savedAt,
-      })
-      .eq("id", activeBracketId)
-      .eq("user_id", userId)
-      .select("id")
-      .maybeSingle();
+    const values = { picks, tiebreaker_total: total };
+    const { data: savedBracket, error: saveError } = activeBracketId
+      ? await client
+          .from("brackets")
+          .update({ ...values, updated_at: new Date().toISOString() })
+          .eq("id", activeBracketId)
+          .eq("user_id", userId)
+          .select(SAVED_BRACKET_FIELDS)
+          .maybeSingle()
+      : await client
+          .from("brackets")
+          .insert({
+            ...values,
+            user_id: userId,
+            season_year: seasonYear,
+            display_name: displayName,
+          })
+          .select(SAVED_BRACKET_FIELDS)
+          .single();
     setSaving(false);
 
-    if (saveError || !updatedBracket) {
+    if (saveError || !savedBracket) {
       console.error("[bracket] Save failed", saveError);
       if (
         entryDeadline &&
@@ -661,22 +662,21 @@ export default function BracketPage() {
         );
         return;
       }
-      setMessage("We couldn’t save your bracket. Please try again.");
+      setMessage(
+        saveError?.code === "23505"
+          ? "You already have a bracket with that display name. Reopen the editor to load it, or rename this draft before saving."
+          : "We couldn’t save your bracket. Please try again.",
+      );
       return;
     }
 
+    const saved = savedBracket as SavedBracket;
     setSavedBrackets((current) =>
-      current.map((savedBracket) =>
-        savedBracket.id === activeBracketId
-          ? {
-              ...savedBracket,
-              picks,
-              tiebreaker_total: total,
-              updated_at: savedAt,
-            }
-          : savedBracket,
-      ),
+      activeBracketId
+        ? current.map((entry) => (entry.id === saved.id ? saved : entry))
+        : [...current, saved],
     );
+    setActiveBracketId(saved.id);
     setDirty(false);
     setSaveSucceeded(true);
     if (remainingPicks === 0 && total !== null) {
@@ -862,7 +862,7 @@ export default function BracketPage() {
                 />
                 <button
                   type="submit"
-                  disabled={savingName}
+                  disabled={locked || busy}
                   aria-label="Save bracket name"
                 >
                   {savingName ? (
@@ -889,7 +889,9 @@ export default function BracketPage() {
                   value={activeBracketId}
                   onChange={(event) => selectBracket(event.target.value)}
                   aria-label="Choose a family bracket"
+                  disabled={busy}
                 >
+                  {!activeBracketId && <option value="">{displayName} (unsaved)</option>}
                   {savedBrackets.map((savedBracket) => (
                     <option value={savedBracket.id} key={savedBracket.id}>
                       {savedBracket.display_name}
@@ -904,7 +906,7 @@ export default function BracketPage() {
                     setShowAddBracket(false);
                     setEditingName(true);
                   }}
-                  disabled={locked}
+                  disabled={locked || busy}
                   aria-label={`Rename ${displayName} bracket`}
                   title="Rename this bracket"
                 >
@@ -917,7 +919,7 @@ export default function BracketPage() {
                     setShowAddBracket((visible) => !visible);
                     setNewBracketName("");
                   }}
-                  disabled={locked}
+                  disabled={locked || busy || !activeBracketId}
                   aria-label="Add another family bracket"
                   title="Add another family bracket"
                 >
@@ -928,7 +930,7 @@ export default function BracketPage() {
                     type="button"
                     className={`${styles.bracketIconButton} ${styles.deleteBracketButton}`}
                     onClick={() => void deleteBracket()}
-                    disabled={locked || deletingBracket}
+                    disabled={locked || busy}
                     aria-label={`Delete ${displayName} bracket`}
                     title="Delete this extra bracket"
                   >
@@ -959,7 +961,7 @@ export default function BracketPage() {
                 type="submit"
                 name="creationMode"
                 value="blank"
-                disabled={creatingBracketMode !== null}
+                disabled={locked || busy}
               >
                 {creatingBracketMode === "blank" ? (
                   <LoaderCircle className={styles.spinner} size={17} />
@@ -972,7 +974,7 @@ export default function BracketPage() {
                 type="submit"
                 name="creationMode"
                 value="copy"
-                disabled={creatingBracketMode !== null}
+                disabled={locked || busy}
                 title={`Copy ${displayName}'s current picks and tiebreaker`}
               >
                 {creatingBracketMode === "copy" ? (
@@ -1019,7 +1021,7 @@ export default function BracketPage() {
                 saveSucceeded ? styles.saveSuccessButton : undefined
               }
               onClick={saveBracket}
-              disabled={locked || saving || !dirty}
+              disabled={!canSave}
               aria-label={
                 locked
                   ? "Entries locked"
@@ -1077,7 +1079,7 @@ export default function BracketPage() {
               saveSucceeded ? styles.saveSuccessButton : undefined
             }
             onClick={saveBracket}
-            disabled={locked || saving || !dirty}
+            disabled={!canSave}
             aria-label={
               locked
                 ? "Entries locked"
@@ -1154,7 +1156,7 @@ export default function BracketPage() {
         model={model}
         tiebreaker={tiebreaker}
         onTiebreakerChange={(value) => {
-          if (locked) return;
+          if (locked || busy) return;
           setTiebreaker(value);
           setDirty(true);
           setSaveSucceeded(false);
@@ -1198,7 +1200,7 @@ export default function BracketPage() {
             saveSucceeded ? styles.saveSuccessButton : undefined
           }
           onClick={saveBracket}
-          disabled={locked || saving || !dirty}
+          disabled={!canSave}
           aria-label={
             locked
               ? "Entries locked"
