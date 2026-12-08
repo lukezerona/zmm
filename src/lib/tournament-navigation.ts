@@ -53,7 +53,6 @@ const commissionerDestinations = new Map<string, ReturnDestination>([
   [MARCH_MADNESS_PATH, brackets],
   [MARCH_MADNESS_SPREADSHEET_PATH, { href: MARCH_MADNESS_SPREADSHEET_PATH, label: "Spreadsheet" }],
   [MARCH_MADNESS_PICKS_PATH, zmmPicks],
-  ["/bracket", zmmPicks],
   [MARCH_MADNESS_HISTORY_PATH, { href: MARCH_MADNESS_HISTORY_PATH, label: "History" }],
   [BOWL_GAMES_PATH, bowlBrackets],
   [BOWL_PICKS_PATH, { href: BOWL_PICKS_PATH, label: "Create bracket", game: "bowl-games" }],

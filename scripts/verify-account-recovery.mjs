@@ -464,14 +464,14 @@ test("commissioner links return to /zmm or the exact selected archive year and r
   const { resolveCommissionerReturnDestination: back, getCommissionerHref } = tournamentNavigation;
   assert.equal(back(null).href, "/zmm");
   assert.equal(back("/zmm").href, "/zmm");
-  assert.equal(back("/bracket").href, "/march-madness-selection");
+  assert.equal(back("/bracket").href, "/zmm");
   assert.equal(back("/march-madness-selection").href, "/march-madness-selection");
   assert.equal(back("/zmm/history?season=2025").href, "/zmm/history?season=2025");
   assert.equal(back("/zmm/spreadsheet?season=2024").href, "/zmm/spreadsheet?season=2024");
   assert.equal(back("/zmm/history?season=oops").href, "/zmm/history");
   assert.equal(back("//example.invalid/zmm").href, "/zmm");
   assert.equal(getCommissionerHref(), "/zmm/commissioner");
-  assert.equal(getCommissionerHref("/bracket"), "/zmm/commissioner?returnTo=%2Fmarch-madness-selection");
+  assert.equal(getCommissionerHref("/march-madness-selection"), "/zmm/commissioner?returnTo=%2Fmarch-madness-selection");
   assert.equal(getCommissionerHref("/zmm/history?season=2025"), "/zmm/commissioner?returnTo=%2Fzmm%2Fhistory%3Fseason%3D2025");
 });
 
