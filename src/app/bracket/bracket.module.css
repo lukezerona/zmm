@@ -68,7 +68,7 @@
   color: #ffffff !important;
 }
 
-.headerActions > button,
+.headerActions > :is(button, a),
 .loading button {
   display: inline-flex;
   align-items: center;
@@ -79,9 +79,10 @@
   color: #9ab0bf;
   background: #07121a;
   cursor: pointer;
+  text-decoration: none;
 }
 
-.headerActions > button:hover,
+.headerActions > :is(button, a):hover,
 .loading button:hover {
   color: white;
   border-color: #2c6688;
@@ -103,7 +104,7 @@
 }
 
 .hero {
-  padding: 12px 0 24px;
+  padding: 12px 0 10px;
 }
 
 .controlArea {
@@ -127,7 +128,7 @@
 
 .kicker {
   color: #31baff;
-  font-size: 10px;
+  font-size: 16px;
   font-weight: 900;
   letter-spacing: 0.18em;
 }
@@ -1022,13 +1023,17 @@
     padding: 4px 8px;
   }
 
+  .headerBrand[data-game="bowl-games"] > a > img {
+    width: min(110px, 29vw);
+  }
+
   .headerActions {
     justify-self: center;
     min-width: 0;
     gap: 4px;
   }
 
-  .headerActions > button {
+  .headerActions > :is(button, a) {
     min-height: 44px;
     justify-content: center;
     gap: 4px;
@@ -1047,11 +1052,7 @@
   }
 
   .hero {
-    padding-block: 8px;
-  }
-
-  .kicker {
-    font-size: 14px;
+    padding-block: 8px 4px;
   }
 
   .hero > div:first-child {
@@ -1089,17 +1090,17 @@
     min-width: 0;
   }
 
-  .mobileProgressCard .progressCopy {
+  :is(.mobileProgressCard, .inlineMobileToolbar) .progressCopy {
     width: 100%;
   }
 
-  .mobileProgressCard .progressCopy > span {
+  :is(.mobileProgressCard, .inlineMobileToolbar) .progressCopy > span {
     margin-bottom: 10px;
     font-size: 11px;
     line-height: 1.35;
   }
 
-  .mobileProgressCard .progressTrack {
+  :is(.mobileProgressCard, .inlineMobileToolbar) .progressTrack {
     height: 6px;
   }
 
@@ -1169,12 +1170,24 @@
     font-size: 12px;
   }
 
-  .mobileProgressCard .toolbarActions {
+  :is(.mobileProgressCard, .inlineMobileToolbar) .toolbarActions {
     gap: 6px;
   }
 
   .bracketToolbar {
     display: none;
+  }
+
+  .controlArea > .inlineMobileToolbar {
+    display: grid;
+    grid-area: auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 10px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
   }
 
   .bracketIntro {

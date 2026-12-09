@@ -1,20 +1,22 @@
 "use client";
 
-import { History, LayoutDashboard, Pencil, ShieldCheck } from "lucide-react";
+import { LayoutDashboard, Pencil, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { GameHeaderBrand } from "@/components/game-branding";
 import { BOWL_GAMES_PATH, BOWL_HISTORY_PATH, BOWL_PICKS_PATH, getBowlHistoryPath, getBowlSpreadsheetPath, getCommissionerHref } from "@/lib/tournament-navigation";
 import { AccountMenu, type AccountSignOutScope } from "../zmm/account-menu";
 import { TournamentViewSwitcher } from "../zmm/view-switcher";
+import editorStyles from "../bracket/bracket.module.css";
 import zmm from "../zmm/march-madness.module.css";
 import styles from "./bowl-games.module.css";
 
-export function BowlGamesHeader({ username, view, picksOpen, isCommissioner, allowLeaving, onSignOut, archiveYear = null, spreadsheetAvailable = false, historyHref = null }: {
+export function BowlGamesHeader({ username, view, picksOpen, isCommissioner, allowLeaving, onOpenHistory, onSignOut, archiveYear = null, spreadsheetAvailable = false, historyHref = null }: {
   username: string;
   view: "picks" | "central" | "history" | "spreadsheet";
   picksOpen?: boolean;
   isCommissioner?: boolean;
   allowLeaving?: () => boolean;
+  onOpenHistory?: () => void;
   onSignOut: (scope: AccountSignOutScope) => Promise<void>;
   archiveYear?: number | null;
   spreadsheetAvailable?: boolean;
@@ -32,8 +34,9 @@ export function BowlGamesHeader({ username, view, picksOpen, isCommissioner, all
   const accountMenu = username && <AccountMenu profile={{ username }} onSignOut={onSignOut}
     isCommissioner={isCommissioner} commissionerReturnTo={returnTo} commissionerShortcutVisible
     canNavigateToCommissioner={allowLeaving}
-    historyShortcutVisible={view === "central" || (view === "spreadsheet" && archiveYear === null)}
-    historyHref={historyHref} startingScreenSport="bowl-games" />;
+    historyShortcutVisible={view === "picks" || view === "central" || (view === "spreadsheet" && archiveYear === null)}
+    historyHref={view === "picks" ? BOWL_HISTORY_PATH : historyHref}
+    onOpenHistory={onOpenHistory} startingScreenSport="bowl-games" />;
 
   if (view !== "picks") {
     return (
@@ -55,23 +58,20 @@ export function BowlGamesHeader({ username, view, picksOpen, isCommissioner, all
   }
 
   return (
-    <header className={styles.header}>
-      <GameHeaderBrand activeGame="bowl-games" canNavigateHome={allowLeaving} />
-      <nav className={styles.headerNav} aria-label="Z-Bowl navigation">
-            <Link href={BOWL_HISTORY_PATH} onNavigate={guard} aria-label="History" title="History">
-              <History size={16} aria-hidden="true" /><span>History</span>
-            </Link>
+    <header className={editorStyles.header}>
+      <GameHeaderBrand activeGame="bowl-games" className={editorStyles.headerBrand} canNavigateHome={allowLeaving} />
+      <nav className={editorStyles.headerActions} aria-label="Z-Bowl navigation">
           {isCommissioner && (
-            <Link className={`${styles.commissionerShortcut} ${zmm.headerCommissionerButton}`}
+            <Link className={editorStyles.headerCommissionerButton}
               href={getCommissionerHref(returnTo)} onNavigate={guard}>
-              <ShieldCheck size={16} aria-hidden="true" /><span>Commissioner</span>
+              <ShieldCheck size={17} aria-hidden="true" /><span>Commissioner</span>
             </Link>
           )}
-            <Link href={BOWL_GAMES_PATH} onNavigate={guard} aria-label="Tournament Central" title="Tournament Central">
-              <LayoutDashboard size={16} aria-hidden="true" /><span>Tournament Central</span>
+            <Link className={editorStyles.tournamentCentralButton} href={BOWL_GAMES_PATH} onNavigate={guard}>
+              <LayoutDashboard size={17} aria-hidden="true" /><span>Tournament Central</span>
             </Link>
       </nav>
-      {accountMenu}
+      <div className={editorStyles.headerAccount}>{accountMenu}</div>
     </header>
   );
 }

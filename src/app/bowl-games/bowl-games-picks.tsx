@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, Check, ChevronDown, Copy, LoaderCircle, LockKeyhole, MapPin, Pencil, Plus, Printer, Save, Trash2, X } from "lucide-react";
+import { Check, Clock3, Copy, LoaderCircle, LockKeyhole, MapPin, Pencil, Plus, Printer, Save, Trash2, TriangleAlert, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { usePickAutosave, usePickEdits } from "@/lib/use-pick-autosave";
@@ -9,7 +9,7 @@ import { GameLoadingScreen } from "@/components/game-loading-screen";
 import { isCommissionerUser } from "@/lib/commissioner";
 import { formatEntryCountdown } from "@/lib/entry-countdown";
 import { supabase } from "@/lib/supabase";
-import { BOWL_SIGN_IN_PATH } from "@/lib/tournament-navigation";
+import { BOWL_HISTORY_PATH, BOWL_SIGN_IN_PATH } from "@/lib/tournament-navigation";
 import { getBowlStartingEntryPath } from "@/lib/tournament-preference";
 import {
   changeZBowlPick, deriveZBowlBoard, getZBowlMissingPicks, isZBowlLocked, isZBowlTiebreakValid, scoreZBowlEntry, zbowlMaxPoints,
@@ -459,77 +459,65 @@ export default function BowlGamesPage() {
     );
   }
 
+  const deadline = schedule?.season.entries_lock_at;
+  const remaining = deadline ? Date.parse(deadline) - now : 0;
+  const urgent = remaining < 86_400_000;
+  const CountdownIcon = urgent ? TriangleAlert : Clock3;
+  const countdown = deadline && !locked ? (
+    <time className={`${bracketStyles.entryCountdown}${urgent ? ` ${bracketStyles.entryCountdownUrgent}` : ""}`}
+      dateTime={deadline} title={KICKOFF.format(new Date(deadline))}>
+      <CountdownIcon size={16} aria-hidden="true" />
+      <span className={bracketStyles.entryCountdownCopy}>
+        <span>Entries lock in</span> <strong>{formatEntryCountdown(remaining)}</strong>
+      </span>
+    </time>
+  ) : null;
+  const saveButtonLabel = saveState === "saved" ? "Bracket saved"
+    : saveState === "saving" ? "Saving bracket" : locked ? "Entries locked" : "Save picks";
+
   return (
     <>
-    <main className={`${styles.page} ${printMode ? styles.hidePicksOnPrint : ""}`}>
-      <BowlGamesHeader username={username} view="picks" isCommissioner={isCommissioner} allowLeaving={allowLeavingPage} onSignOut={signOut} />
+    <main className={`${bracketStyles.page} ${printMode ? styles.hidePicksOnPrint : ""}`}>
+      <BowlGamesHeader username={username} view="picks" isCommissioner={isCommissioner} allowLeaving={allowLeavingPage}
+        onOpenHistory={() => { if (allowLeavingPage()) router.push(BOWL_HISTORY_PATH); }} onSignOut={signOut} />
 
-      <div className={styles.content}>
         {loadState !== "ready" || !schedule || !draft ? (
-          <section className={styles.panel}>
+          <section className={`${styles.content} ${styles.panel}`}>
             <h1>Zerona Bowl Games</h1>
             <p role="status">{loadState === "empty" ? "The bowl schedule hasn’t been published yet." : "Bowl Games is temporarily unavailable."}</p>
             {loadState === "error" && <button className={styles.secondary} type="button" onClick={() => window.location.reload()}>Retry</button>}
           </section>
         ) : (
           <>
-            <p className={styles.eyebrow}>{schedule.season.label}</p>
-            <div className={styles.entryPanel}>
-              <section className={styles.progressCard} aria-label="Entry progress">
-                <div className={styles.progress}>
-                  <span>{selected} of {expected} picks complete{score && ` · ${score.points} pts`}</span>
-                  <progress aria-label="Picks complete" value={selected} max={Math.max(1, expected)} />
-                  <span role="status">{saving ? "Saving…" : dirty ? "Unsaved changes" : draft.id
-                    ? (missing.bowls || missing.playoff || missing.tiebreak ? "Saved · Incomplete" : "Saved · Bracket complete")
-                    : "Picks autosave as you go"}</span>
-                  <time className={styles.deadline} dateTime={schedule.season.entries_lock_at}
-                    title={KICKOFF.format(new Date(schedule.season.entries_lock_at))}
-                    data-urgent={Date.parse(schedule.season.entries_lock_at) - now < 86_400_000}>
-                    {locked ? <LockKeyhole size={16} aria-hidden="true" /> : <CalendarClock size={16} aria-hidden="true" />}
-                    <span>{locked ? "Entries locked" : <>Entries lock in <strong>{formatEntryCountdown(Date.parse(schedule.season.entries_lock_at) - now)}</strong></>}</span>
-                  </time>
-                </div>
-                <div className={styles.pickActions}>
-                  <button className={`${styles.secondary} ${styles.pickPrintButton}`} type="button" onClick={() => setShowPrintOptions(true)} aria-label="Print bracket" title="Print bracket">
-                    <Printer size={16} aria-hidden="true" />
-                  </button>
-                  <button className={`${styles.primary} ${styles.savePicks}`} type="button" onClick={save}
-                    data-state={saveState} disabled={saveState !== "idle" || busy}
-                    aria-label={saveState === "saved" ? "Bracket saved" : saveState === "saving" ? "Saving bracket" : locked ? "Entries locked" : "Save picks"}>
-                    {saveState === "saving" ? <LoaderCircle className={bracketStyles.spinner} size={16} aria-hidden="true" />
-                      : saveState === "saved" ? <Check size={18} strokeWidth={3} aria-hidden="true" />
-                        : saveState === "locked" ? <LockKeyhole size={16} aria-hidden="true" />
-                          : <Save size={16} aria-hidden="true" />}
-                    {saveState === "saved" ? null : saveState === "saving" ? "Saving…" : locked ? "Locked" : "Save picks"}
-                  </button>
-                </div>
-              </section>
-
-              <section className={styles.familyCard} aria-label="Family bracket">
-                <span className={styles.familyHeading}>Family bracket</span>
+            <div className={bracketStyles.hero}>
+              <span className={`${bracketStyles.kicker} ${styles.editorSeason}`}>{schedule.season.label}</span>
+            </div>
+            <div className={bracketStyles.controlArea}>
+              {countdown && <div className={bracketStyles.mobileEntryCountdown}>{countdown}</div>}
+              <section className={bracketStyles.identityCard} aria-label="Family bracket">
+                <div className={bracketStyles.bracketSelector}>
+                <label htmlFor="bowl-family-bracket">FAMILY BRACKET</label>
                 {familyAction === "rename" ? (
-                  <form className={styles.familyControls} onSubmit={submitFamilyAction}>
-                    <input value={familyName} onChange={(event) => setFamilyName(event.target.value)} aria-label="Family bracket name"
+                  <form className={bracketStyles.renameBracketForm} onSubmit={submitFamilyAction}>
+                    <input id="bowl-family-bracket" value={familyName} onChange={(event) => setFamilyName(event.target.value)} aria-label="Family bracket name"
                       autoFocus required maxLength={60} disabled={busy || locked} />
-                    <button className={styles.secondary} type="submit" aria-label="Save bracket name" disabled={busy || locked}><Check size={17} aria-hidden="true" /></button>
-                    <button className={styles.secondary} type="button" aria-label="Cancel bracket name change" onClick={() => setFamilyAction(null)} disabled={busy}><X size={17} aria-hidden="true" /></button>
+                    <button type="submit" aria-label="Save bracket name" disabled={busy || locked}><Check size={17} aria-hidden="true" /></button>
+                    <button type="button" aria-label="Cancel bracket name change" onClick={() => setFamilyAction(null)} disabled={busy}><X size={17} aria-hidden="true" /></button>
                   </form>
                 ) : (
-                  <div className={styles.familyControls} data-can-delete={canDeleteEntry || undefined}>
-                    <span className={styles.picker}>
-                      <select aria-label="Choose a family bracket" value={draft.id ?? NEW_ENTRY} onChange={(event) => switchEntry(event.target.value)} disabled={busy}>
-                        {!draft.id && <option value={NEW_ENTRY}>{draft.name.trim() || "New entry"} (unsaved)</option>}
-                        {entries.map((entry, index) => <option key={entry.id} value={entry.id ?? ""}>
-                          {entry.display_name}{index === 0 ? " (Primary)" : ""}
-                        </option>)}
-                      </select><ChevronDown size={14} aria-hidden="true" />
-                    </span>
-                    <button className={styles.secondary} type="button" aria-label="Rename this bracket" title="Rename this bracket"
+                  <div className={bracketStyles.bracketSelectorRow}>
+                    <select id="bowl-family-bracket" aria-label="Choose a family bracket" value={draft.id ?? NEW_ENTRY} onChange={(event) => switchEntry(event.target.value)} disabled={busy}>
+                      {!draft.id && <option value={NEW_ENTRY}>{draft.name.trim() || "New entry"} (unsaved)</option>}
+                      {entries.map((entry, index) => <option key={entry.id} value={entry.id ?? ""}>
+                        {entry.display_name}{index === 0 ? " (Primary)" : ""}
+                      </option>)}
+                    </select>
+                    <button className={bracketStyles.bracketIconButton} type="button" aria-label="Rename this bracket" title="Rename this bracket"
                       onClick={() => openFamilyAction("rename")} disabled={locked || busy}><Pencil size={15} aria-hidden="true" /></button>
-                    <button className={styles.secondary} type="button" aria-label="Add another family bracket" title="Add another family bracket"
+                    <button className={bracketStyles.bracketIconButton} type="button" aria-label="Add another family bracket" title="Add another family bracket"
                       onClick={() => openFamilyAction("add")} aria-expanded={familyAction === "add"} disabled={locked || busy || !draft.id}><Plus size={17} aria-hidden="true" /></button>
                     {canDeleteEntry && (
-                      <button className={`${styles.secondary} ${styles.deleteEntry}`} type="button"
+                      <button className={`${bracketStyles.bracketIconButton} ${bracketStyles.deleteBracketButton}`} type="button"
                         aria-label={`Delete ${draft.name} bracket`} title="Delete this extra bracket"
                         onClick={() => void deleteEntry()} disabled={locked || busy}>
                         {deletingEntry ? <LoaderCircle className={bracketStyles.spinner} size={17} aria-hidden="true" /> : <Trash2 size={17} aria-hidden="true" />}
@@ -537,14 +525,41 @@ export default function BowlGamesPage() {
                     )}
                   </div>
                 )}
+                </div>
                 {familyAction === "add" && (
-                  <form className={styles.addFamilyForm} onSubmit={submitFamilyAction}>
+                  <form className={bracketStyles.addBracketForm} onSubmit={submitFamilyAction}>
                     <input aria-label="New bracket display name" placeholder="Family member display name" value={familyName}
                       onChange={(event) => setFamilyName(event.target.value)} autoFocus required maxLength={60} disabled={busy || locked} />
-                    <button className={styles.secondary} type="submit" value="blank" disabled={busy || locked}><Plus size={15} aria-hidden="true" /> Create blank</button>
-                    <button className={styles.secondary} type="submit" value="copy" disabled={busy || locked}><Copy size={15} aria-hidden="true" /> Copy current</button>
+                    <button type="submit" value="blank" disabled={busy || locked}><Plus size={15} aria-hidden="true" /> Create blank</button>
+                    <button type="submit" value="copy" disabled={busy || locked}><Copy size={15} aria-hidden="true" /> Copy current</button>
                   </form>
                 )}
+              </section>
+
+              <section className={`${bracketStyles.bracketToolbar} ${bracketStyles.inlineMobileToolbar}`} aria-label="Bracket progress">
+                <div className={bracketStyles.progressCopy}>
+                  <span>{selected} of {expected} picks complete{score && ` · ${score.points} pts`}</span>
+                  <div className={bracketStyles.progressTrack} role="progressbar" aria-label="Picks complete"
+                    aria-valuenow={selected} aria-valuemax={Math.max(1, expected)}>
+                    <i style={{ width: `${(selected / Math.max(1, expected)) * 100}%` }} />
+                  </div>
+                  {countdown && <div className={styles.desktopEntryCountdown}>{countdown}</div>}
+                  <span className={bracketStyles.autosaveStatus} role="status">{saving ? "Saving…" : dirty ? "Unsaved changes" : draft.id
+                    ? (missing.bowls || missing.playoff || missing.tiebreak ? "Saved · Incomplete" : "Saved · Bracket complete")
+                    : "Picks autosave as you go"}</span>
+                </div>
+                <div className={bracketStyles.toolbarActions}>
+                  <button className={bracketStyles.printButton} type="button" onClick={() => setShowPrintOptions(true)} aria-label="Print bracket" title="Print bracket">
+                    <Printer size={18} aria-hidden="true" />
+                  </button>
+                  <button className={saveState === "saved" ? bracketStyles.saveSuccessButton : undefined} type="button"
+                    onClick={save} disabled={saveState !== "idle" || busy} aria-label={saveButtonLabel} title={saveButtonLabel}>
+                    {saveState === "saving" ? <LoaderCircle className={bracketStyles.spinner} size={18} aria-hidden="true" />
+                      : saveState === "saved" ? <Check size={20} strokeWidth={3} aria-hidden="true" />
+                        : saveState === "locked" ? <LockKeyhole size={18} aria-hidden="true" />
+                          : <Save size={18} aria-hidden="true" />}
+                  </button>
+                </div>
               </section>
 
               {message && <p className={styles.notice} data-error={Boolean(message.error)} data-warning={Boolean(message.warning)}
@@ -558,12 +573,12 @@ export default function BowlGamesPage() {
               </p>}
             </div>
 
-            <div className={styles.hero}>
+            <div className={bracketStyles.bracketIntro}>
               <h1>{locked ? "Your Bowl Games picks" : "Make your bowl picks"}</h1>
-              <p>{schedule.season.is_practice ? "Practice matchups · No production entries" : "Zerona Bowl Games"}</p>
+              {schedule.season.is_practice && <p className={styles.caption}>Practice matchups · No production entries</p>}
             </div>
 
-            <section className={styles.panel} aria-label="Z-Bowl picks">
+            <section className={`${styles.panel} ${styles.editorMatches}`} aria-label="Z-Bowl picks">
               <div className={styles.tabs} aria-label="Pick view">
                 <button type="button" aria-pressed={tab === "bowls"} data-missing={bowlsNeedAttention}
                   aria-label={bowlsNeedAttention ? `Bowl Games, ${missing.bowls} missing ${missing.bowls === 1 ? "pick" : "picks"}` : undefined}
@@ -599,7 +614,6 @@ export default function BowlGamesPage() {
             </section>
           </>
         )}
-      </div>
       <PrintBracketDialog open={showPrintOptions} onClose={() => setShowPrintOptions(false)} onSelect={printBracket} />
     </main>
     {printMode && schedule && draft && <PrintableBowlBracket mode={printMode} games={schedule.games} picks={derived.picks}
