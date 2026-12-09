@@ -33,3 +33,8 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/sync-zbowl-games/deno.json"
 entrypoint = "./functions/sync-zbowl-games/index.ts"
+
+[functions.send-setup-code]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/send-setup-code/index.ts"

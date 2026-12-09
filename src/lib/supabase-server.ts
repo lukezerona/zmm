@@ -24,6 +24,16 @@ function getSecretKey() {
   );
 }
 
+export function digestSetupMailboxCode(accountId: string, email: string, code: string) {
+  const secret = getSecretKey();
+  return secret
+    ? createHmac("sha256", secret)
+      .update("zerona-games/invited-email-code/v1\n")
+      .update(JSON.stringify([accountId, email.trim().toLowerCase(), code]))
+      .digest("hex")
+    : null;
+}
+
 export function isServerAuthConfigured() {
   return Boolean(getSupabaseUrl() && getPublishableKey() && getSecretKey());
 }

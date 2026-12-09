@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { ZeronaGamesLogo } from "@/components/game-branding";
 import { RETURN_TO_SIGN_IN_SESSION_KEY, safeTournamentReturnPath, tournamentReturnHref } from "@/lib/auth-navigation";
-import { minimumPasswordLength, normalizeSetupUsername, validatePlayerAccount } from "@/lib/player-account-setup";
+import { isSetupMailboxCode, minimumPasswordLength, normalizeSetupUsername, setupMailboxCodeLength, validatePlayerAccount } from "@/lib/player-account-setup";
 import { supabase } from "@/lib/supabase";
 import styles from "./invite.module.css";
 
@@ -33,6 +33,10 @@ export default function AcceptInvitePage() {
   const [requestNewLink, setRequestNewLink] = useState(false);
   const [requestingLink, setRequestingLink] = useState(false);
   const [linkMessage, setLinkMessage] = useState("");
+  const [mailboxCode, setMailboxCode] = useState("");
+  const [sendingCode, setSendingCode] = useState(false);
+  const [codeSent, setCodeSent] = useState(false);
+  const [codeStatus, setCodeStatus] = useState("");
 
   function requestedDestination() {
     return safeTournamentReturnPath(new URLSearchParams(window.location.search).get("next"));
@@ -114,9 +118,41 @@ export default function AcceptInvitePage() {
     }
   }
 
+  async function sendMailboxCode() {
+    if (sendingCode || loading || !supabase || !userId) return;
+    setSendingCode(true);
+    setCodeStatus("");
+    setMessage("");
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session || session.user.id !== userId) {
+        setUserId("");
+        setMessage("Your setup session expired. Request a new setup link below.");
+        return;
+      }
+      const response = await fetch("/api/auth/setup/code", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      const result = await response.json() as { ok?: boolean; error?: string };
+      if (!response.ok || !result.ok) {
+        if (response.status === 401) setUserId("");
+        setMessage(result.error ?? "We couldn’t send a verification code. Try again in a minute.");
+        return;
+      }
+      setCodeSent(true);
+      setMailboxCode("");
+      setCodeStatus("Code sent. Check the inbox for the original invitation. The code is valid for 10 minutes.");
+    } catch {
+      setMessage("We couldn’t send a verification code. Try again in a minute.");
+    } finally {
+      setSendingCode(false);
+    }
+  }
+
   async function createAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loading) return;
+    if (loading || sendingCode) return;
     setMessage("");
 
     if (!supabase || !userId) {
@@ -128,6 +164,10 @@ export default function AcceptInvitePage() {
     const validation = validatePlayerAccount(normalizedUsername, password, confirmPassword);
     if (validation) {
       setMessage(validation);
+      return;
+    }
+    if (!isSetupMailboxCode(mailboxCode)) {
+      setMessage("Enter the six-digit verification code sent to the email address on your invitation.");
       return;
     }
 
@@ -146,7 +186,7 @@ export default function AcceptInvitePage() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${session.access_token}`,
         },
-        body: JSON.stringify({ username: normalizedUsername, password, confirmation: confirmPassword }),
+        body: JSON.stringify({ username: normalizedUsername, password, confirmation: confirmPassword, mailboxCode }),
       });
       const result = await response.json() as { ok?: boolean; error?: string; code?: string };
       if (result.code === "setup_complete") {
@@ -160,6 +200,7 @@ export default function AcceptInvitePage() {
       }
       setPassword("");
       setConfirmPassword("");
+      setMailboxCode("");
       setComplete(true);
     } catch {
       setMessage("We couldn’t confirm that your account was saved. Please try again.");
@@ -293,9 +334,29 @@ export default function AcceptInvitePage() {
                 </button>
               </div>
 
+              <label htmlFor="setup-mailbox-code">Email verification code</label>
+              <span className={styles.hint} id="mailbox-code-hint">We send this code only to the address on the original invitation.</span>
+              <div className={styles.codeControls}>
+                <input
+                  id="setup-mailbox-code"
+                  name="mailboxCode"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  aria-describedby="mailbox-code-hint"
+                  value={mailboxCode}
+                  onChange={(event) => setMailboxCode(event.target.value.replace(/[^0-9]/g, "").slice(0, setupMailboxCodeLength))}
+                  maxLength={setupMailboxCodeLength}
+                  required
+                />
+                <button type="button" onClick={sendMailboxCode} disabled={sendingCode || loading}>
+                  {sendingCode ? "Sending…" : codeSent ? "Send a new code" : "Send code"}
+                </button>
+              </div>
+              {codeStatus && <span className={styles.codeStatus} role="status">{codeStatus}</span>}
               {message && <span className={styles.message} role="alert">{message}</span>}
 
-              <button type="submit" disabled={loading}>
+              <button type="submit" disabled={loading || sendingCode}>
                 {loading ? <><LoaderCircle className={styles.spinner} size={18} /> Creating account…</> : "Create my account"}
               </button>
             </form>

@@ -1146,10 +1146,15 @@ test("invite setup preserves a requested sport and still creates a usable userna
   }, {
     window: { location: { search: "?next=%2Fbowl-game-selection" } },
     fetch: async (url, { headers, body }) => {
-      assert.equal(url, "/api/auth/setup");
       assert.equal(headers.Authorization, "Bearer fixture-invite");
+      if (url === "/api/auth/setup/code") {
+        assert.equal(body, undefined);
+        return Response.json({ ok: true });
+      }
+      assert.equal(url, "/api/auth/setup");
       const submission = JSON.parse(body);
       assert.equal(submission.password, submission.confirmation);
+      assert.equal(submission.mailboxCode, "004321");
       profile = { user_id: userId, username: submission.username };
       savedPassword = submission.password;
       return Response.json({ ok: true });
@@ -1157,7 +1162,9 @@ test("invite setup preserves a requested sport and still creates a usable userna
   });
   ui.render();
   await ui.runEffects();
-  for (const [id, value] of [["username", "FamilyPlayer"], ["password", "fixture-password"], ["confirm-password", "fixture-password"]]) {
+  await nodes(ui.render()).find((node) => node.props.children === "Send code").props.onClick();
+  assert.ok(nodes(ui.render()).some((node) => node.props.role === "status" && node.props.children.includes("Code sent")));
+  for (const [id, value] of [["username", "FamilyPlayer"], ["password", "fixture-password"], ["confirm-password", "fixture-password"], ["setup-mailbox-code", "004321"]]) {
     nodes(ui.render()).find((node) => node.props.id === id).props.onChange({ target: { value } });
   }
   await nodes(ui.render()).find((node) => node.type === "form").props.onSubmit(submit);
@@ -1183,7 +1190,7 @@ test("invite setup preserves a requested sport and still creates a usable userna
   assert.deepEqual(await res.json(), { accessToken: "fixture-access", refreshToken: "fixture-refresh" });
 });
 
-test("account setup validates both fields first and uses a single update on the invited user", async () => {
+test("account setup requires verification of the invited mailbox before saving both fields", async () => {
   const accountSetup = load("src/lib/player-account-setup.ts", {});
   const writes = [];
   let duplicate = false;
@@ -1191,11 +1198,22 @@ test("account setup validates both fields first and uses a single update on the 
   const { POST } = load("src/app/api/auth/setup/route.ts", {
     "@/lib/player-account-setup": accountSetup,
     "@/lib/supabase-server": {
+      digestSetupMailboxCode: (id, address, code) => {
+        assert.equal(id, userId);
+        assert.equal(address, email);
+        return code === "004321" ? "verified-digest" : "wrong-digest";
+      },
       getServerAuthClient: () => ({ auth: { getUser: async (token) => {
         assert.equal(token, "invite-session");
-        return { data: { user: { id: userId, invited_at: "before", email_confirmed_at: "now" } }, error: null };
+        return { data: { user: { id: userId, email, invited_at: "before", email_confirmed_at: "now" } }, error: null };
       } } }),
       getSupabaseAdmin: () => ({
+        async rpc(name, args) {
+          assert.equal(name, "check_player_setup_mailbox_code");
+          assert.equal(args.candidate_user, userId);
+          assert.equal(args.candidate_email, email);
+          return { data: args.candidate_digest === "verified-digest", error: null };
+        },
         from: () => ({ select() { return this; }, eq(column) {
           return { maybeSingle: async () => ({
             data: (column === "user_id" ? knownProfile : duplicate) ? { user_id: "exists" } : null, error: null,
@@ -1213,10 +1231,12 @@ test("account setup validates both fields first and uses a single update on the 
     headers: token ? { authorization: "Bearer " + token } : {},
     body: JSON.stringify(body),
   }));
-  const valid = { username: "FamilyPlayer", password: "fixture-password", confirmation: "fixture-password" };
+  const valid = { username: "FamilyPlayer", password: "fixture-password", confirmation: "fixture-password", mailboxCode: "004321", email: "uninvited@example.test" };
   assert.equal((await submitTo(valid, "")).status, 401);
   assert.equal((await submitTo({ ...valid, username: "x" })).status, 400);
   assert.equal((await submitTo({ ...valid, confirmation: "mismatch" })).status, 400);
+  assert.equal((await submitTo({ ...valid, mailboxCode: "" })).status, 400);
+  assert.equal((await submitTo({ ...valid, mailboxCode: "654321" })).status, 400);
   assert.equal(writes.length, 0);
   duplicate = true;
   const rejected = await submitTo(valid);
@@ -1226,11 +1246,90 @@ test("account setup validates both fields first and uses a single update on the 
   assert.equal((await submitTo(valid)).status, 200);
   assert.deepEqual(writes[1], {
     id: userId,
-    args: { password: "fixture-password", app_metadata: { zerona_setup_username: "familyplayer" } },
+    args: { password: "fixture-password", app_metadata: { zerona_setup_username: "familyplayer", zerona_setup_mailbox_proof: "verified-digest" } },
   });
   knownProfile = true;
   assert.equal((await submitTo(valid)).status, 409);
   assert.equal(writes.length, 2);
+});
+
+test("setup verification sends a code only to the authenticated invite email and honors resend limits", async () => {
+  const deliveries = [];
+  let result = "issued";
+  let reservations = 0;
+  const { POST } = load("src/app/api/auth/setup/code/route.ts", {
+    "node:crypto": { randomInt: (upper) => { assert.equal(upper, 1000000); return 4321; } },
+    "@/lib/player-account-setup": load("src/lib/player-account-setup.ts", {}),
+    "@/lib/supabase-server": {
+      digestSetupMailboxCode: (id, address, code) => {
+        assert.equal(id, userId);
+        assert.equal(address, email);
+        assert.equal(code, "004321");
+        return "fixture-digest";
+      },
+      getServerAuthClient: () => ({ auth: { getUser: async (token) => ({
+        data: { user: token === "invite-session" ? { id: userId, email, invited_at: "before", email_confirmed_at: "now" } : null },
+        error: null,
+      }) } }),
+      getSupabaseAdmin: () => ({ async rpc(name, args) {
+        reservations++;
+        assert.equal(name, "issue_player_setup_mailbox_code");
+        assert.deepEqual({ ...args }, { candidate_user: userId, candidate_email: email, candidate_digest: "fixture-digest" });
+        return { data: result, error: null };
+      } }),
+      invokeSecretEdgeFunction: async (name, body) => {
+        deliveries.push([name, { ...body }]);
+        return { response: Response.json({ sent: true }), payload: { sent: true } };
+      },
+    },
+  });
+  const send = (token, origin = "https://zmm.example.test") => POST(new Request("https://zmm.example.test/api/auth/setup/code", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, Origin: origin },
+    body: JSON.stringify({ email: "someone-else@example.test" }),
+  }));
+  assert.equal((await send("not-invited")).status, 401);
+  assert.equal((await send("invite-session", "https://another.example.test")).status, 403);
+  assert.equal(reservations, 0);
+  const success = await send("invite-session");
+  assert.equal(success.status, 200);
+  assert.deepEqual(await success.json(), { ok: true });
+  result = "rate_limited";
+  assert.equal((await send("invite-session")).status, 429);
+  result = "unavailable";
+  assert.equal((await send("invite-session")).status, 409);
+  assert.deepEqual(deliveries, [["send-setup-code", { email, code: "004321" }]]);
+});
+
+test("the verification email uses a dedicated code, not an account setup link", async () => {
+  const deliveries = [];
+  const sender = load("supabase/functions/send-setup-code/index.ts", {
+    "npm:@supabase/server@1.4.0": {
+      withSupabase(options, handler) {
+        assert.deepEqual([...options.auth], ["secret"]);
+        return handler;
+      },
+    },
+  }, {
+    Deno: { env: { get: (key) => key === "BREVO_API_KEY" ? "fixture-api-key" : undefined } },
+    fetch: async (url, options) => {
+      assert.equal(url, "https://api.brevo.com/v3/smtp/email");
+      deliveries.push(JSON.parse(options.body));
+      return Response.json({}, { status: 201 });
+    },
+    AbortSignal,
+  }).default;
+  const send = (code) => sender.fetch(new Request("https://fixture.test", {
+    method: "POST",
+    body: JSON.stringify({ email, code }),
+  }));
+  assert.equal((await send("not-a-code")).status, 400);
+  assert.equal(deliveries.length, 0);
+  assert.equal((await send("004321")).status, 200);
+  assert.deepEqual(deliveries[0].to, [{ email }]);
+  assert.equal(deliveries[0].sender.name, "Zerona Games");
+  assert.match(deliveries[0].textContent, /004321/);
+  assert.doesNotMatch(deliveries[0].htmlContent, /href=|ConfirmationURL/);
 });
 
 test("setup-link requests never create users or reveal which addresses are eligible", async () => {

@@ -1,5 +1,10 @@
 export const minimumPasswordLength = 6;
 export const setupUsernamePattern = /^[a-z0-9][a-z0-9_.-]{2,23}$/;
+export const setupMailboxCodeLength = 6;
+
+export function isSetupMailboxCode(code: string) {
+  return /^[0-9]{6}$/.test(code);
+}
 
 export function normalizeSetupUsername(value: string) {
   return value.trim().toLowerCase();
