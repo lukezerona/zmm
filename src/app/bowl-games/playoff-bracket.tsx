@@ -169,7 +169,11 @@ function MobilePlayoff({ rounds, ...props }: Omit<BracketProps, "matchups"> & { 
   }
 
   return (
-    <section className={styles.mobilePlayoff} aria-label="Playoff rounds" onTouchStart={startSwipe} onTouchEnd={endSwipe} onTouchCancel={() => { touchStart.current = null; }}>
+    <section className={styles.mobilePlayoff} aria-label="Playoff rounds"
+      data-tournament-round-swipes={props.results
+        ? [activeRoundIndex > 0 ? "previous" : "", activeRoundIndex < rounds.length - 1 ? "next" : ""].filter(Boolean).join(" ")
+        : undefined}
+      onTouchStart={startSwipe} onTouchEnd={endSwipe} onTouchCancel={() => { touchStart.current = null; }}>
       <header className={bracket.mobileRoundHeader}>
         <button type="button" aria-label="Previous round" onClick={() => moveRound(-1)} disabled={activeRoundIndex === 0}><ChevronLeft aria-hidden="true" /></button>
         <div><span>ROUND {activeRoundIndex + 1} OF {rounds.length}</span><h3>{activeRound.label}</h3><p>{activeRound.metadata}</p></div>

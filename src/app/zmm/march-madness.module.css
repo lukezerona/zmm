@@ -37,6 +37,10 @@
   justify-self: start;
 }
 
+.compactBowlResultsHeader > .headerBrand > a > img {
+  width: var(--compact-bowl-logo-width, 108px);
+}
+
 .viewSwitcher {
   grid-area: views;
   justify-self: center;
@@ -2177,17 +2181,21 @@
     font-size: 9px;
   }
 
-  .header:has(> :where(.headerBrand[data-game="march-madness"])) {
+  .header:where(:has(> .headerBrand[data-game="march-madness"]), .compactBowlResultsHeader) {
     --game-switch-trigger-width: 24px;
     grid-template-columns: minmax(max-content, 1fr) max-content minmax(max-content, 1fr);
     column-gap: 3px;
     padding-inline: 4px;
   }
 
-  .header:has(> :where(.headerBrand[data-game="march-madness"])) .viewSwitcher {
+  .header:where(:has(> .headerBrand[data-game="march-madness"]), .compactBowlResultsHeader) .viewSwitcher {
     display: inline-grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     white-space: nowrap;
+  }
+
+  .compactBowlResultsHeader {
+    --compact-bowl-logo-width: 96px;
   }
 
   .headerCommissionerButton {
@@ -3309,6 +3317,10 @@
 @media (max-width: 350px) {
   .header:has(> :where(.headerBrand[data-game="march-madness"])) {
     --zmm-mobile-logo-width: 86px;
+  }
+
+  .compactBowlResultsHeader {
+    --compact-bowl-logo-width: 86px;
   }
 
   :is(.mobileLeaderboardActive, .mobileSwipeWorkspace) .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) .leaderboardTitle > span {

@@ -5,15 +5,7 @@
   background: radial-gradient(ellipse at top left, #0c2638, transparent 55%), #040b11;
 }
 
-@media (max-width: 760px) {
-  .headerMakePicks.headerMakePicks { display: inline-flex; padding-inline: 6px; min-width: 0; }
-  .headerMakePicks span { display: none; }
-}
-
 .content { width: min(calc(100% - 32px), 1340px); margin: 24px auto 0; }
-@media (min-width: 761px) {
-  .overviewContent { width: min(calc(100% - 40px), 1880px); }
-}
 .panel h1 { margin: 3px 0 2px; font-size: clamp(26px, 4vw, 44px); letter-spacing: -.04em; }
 .caption { color: #9bb5c6; font-size: 13px; }
 .editorSeason { text-transform: uppercase; }
@@ -83,12 +75,8 @@
 .resultMeta .scheduleMeta > span { display: inline-flex; align-items: center; gap: 4px; }
 .venueMeta .venue { display: flex; align-items: baseline; justify-content: flex-end; gap: 4px; min-width: 0; color: #a6c1d0; text-align: right; overflow-wrap: anywhere; }
 .venue svg { flex: none; color: #59bfe9; }
-.overviewIntro { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
-.overviewContent .overviewHistoryIntro { width: 100%; padding: 0; margin-bottom: 16px; }
-.overviewContent .overviewHistorySummary { width: 100%; margin: 0 0 16px; }
-:is(.overviewIntro, .overviewHistoryIntro) h1 { min-width: 0; font-size: clamp(25px, 4.1vw, 52px); line-height: 1.06; margin-bottom: 4px; letter-spacing: -.05em; overflow-wrap: anywhere; }
-.overviewIntro h1 em { color: #28b4fb; font-style: normal; }
-.overviewIntro button:disabled { flex: none; opacity: .55; cursor: not-allowed; }
+:is(.centralContent, .historyContent) > .panel,
+.centralContent > p { width: min(calc(100% - 40px), 1880px); margin-inline: auto; }
 .practiceNotice {
   width: min(calc(100% - 24px), 1880px);
   margin: 10px auto;
@@ -99,11 +87,7 @@
   color: #c2dfef;
   font-size: 13px;
 }
-.overviewContent .practiceNotice { width: 100%; }
-.content .gameDay { width: 100%; margin: 0 0 14px; }
-.gameDayActions { display: flex; align-items: center; gap: 8px; }
-.gameDayRefresh, .gameDayLiveStatus { display: none; }
-.gameDay .gameDayTrack > article { flex-basis: min(310px, 84%); }
+.gameDay:not(.mobileGameDay) .gameDayTrack > article { flex-basis: min(310px, 84%); }
 .gameDay .gameDayTrack .resultScoreRow[data-seeded] {
   grid-template-columns: 18px minmax(0, 1fr) auto;
 }
@@ -139,47 +123,11 @@
     grid-template-rows: subgrid;
     min-width: 0;
   }
-}
 
-@media (max-width: 760px) {
-  .gameDayRefresh {
-    display: inline-grid;
-    width: 32px;
-    height: 32px;
-    flex: 0 0 32px;
-    padding: 0;
-    place-items: center;
-    border: 1px solid #1d3d50;
-    border-radius: 9px;
-    color: #9ab0bf;
-    background: #07121a;
-    cursor: pointer;
-  }
-
-  .gameDayRefresh:disabled { cursor: default; }
-
-  .gameDayLiveStatus {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    padding: 0 12px 6px;
-  }
-
-  .gameDay .peekingGameDayTrack {
-    grid-auto-columns: 100%;
-  }
-
-  .gameDay .peekingGameDayTrack > article {
-    flex-basis: 100%;
-  }
+  .gameDay.mobileGameDay .gameDayTrack { grid-auto-columns: 100%; }
 }
 
 .overviewPanels { display: grid; gap: 14px; min-width: 0; }
-.overviewContent .centralLayout {
-  --tournament-header-height: 76px;
-  padding-top: 0;
-}
 .overviewPanels .showStandings { display: flex; margin: 0; }
 .viewerTitle { min-width: 0; overflow-wrap: anywhere; }
 .viewerTitle h2 { margin: 0; font-weight: 700; }
@@ -202,12 +150,12 @@
 .entryName { display: block; min-width: 0; max-width: 100%; padding: 0; border: 0; color: inherit; background: none; font: inherit; text-align: left; cursor: pointer; }
 .entryName:hover, .entryName[aria-pressed="true"] { color: #80d8ff; }
 .entryName:focus-visible { outline: 2px solid #80d8ff; outline-offset: 1px; }
-.paymentStatusText { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.standingsScreenReaderText { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .standings .standingsMobile { max-height: min(60dvh, 520px); overflow-y: auto; scrollbar-color: #1e5976 #08151e; scrollbar-width: thin; }
 @media (max-width: 760px) {
-  .standings .standingsInlineToolbar { grid-template-columns: minmax(0, 1fr) auto 79px; }
-  .standings .standingsInlineToolbar .standingsActions { grid-area: 2 / 3; }
-  .standings .standingsInlineToolbar .standingsHide:last-child { display: inline-flex; width: 36px; padding-inline: 0; }
+  .standings:not([data-tournament-swipe-panel]) .standingsInlineToolbar { grid-template-columns: minmax(0, 1fr) auto 79px; }
+  .standings:not([data-tournament-swipe-panel]) .standingsInlineToolbar .standingsActions { grid-area: 2 / 3; }
+  .standings:not([data-tournament-swipe-panel]) .standingsInlineToolbar .standingsHide:last-child { display: inline-flex; width: 36px; padding-inline: 0; }
   .standings .standingsHide > span { display: none; }
   .standings .standingsUpdate { min-width: 0; }
 }
@@ -247,9 +195,6 @@
 .playoffCard .resultScoreRow { min-height: 31px; padding-block: 3px; }
 .desktopGame[data-championship="true"] .resultScoreRow { min-height: 42px; }
 @media (max-width: 480px) {
-  .overviewIntro { align-items: center; gap: 6px; }
-  .overviewIntro button { min-height: 35px; padding-inline: 7px; white-space: nowrap; font-size: 11px; }
-  .overviewIntro button svg { width: 13px; }
   .viewerBody { padding-inline: 8px; }
 }
 .teams { display: grid; }
@@ -350,12 +295,13 @@
 .mobilePlayoff { display: none; }
 
 @media (max-width: 760px) {
-  .overviewContent .centralLayout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
-  }
-  .page .standings { display: block; grid-row: 1; overflow: visible; }
+  /* Keep the viewport width steady when a swipe opens a shorter pane. */
+  :global(html):has(.centralContent, .historyContent) { scrollbar-width: none; }
+
+  .historyContent .resultsWorkspace { scroll-margin-top: calc(var(--tournament-header-height) + 57px); }
+  /* Let the shared swipe styles position the incoming panel out of flow. */
+  .resultsWorkspace .standings { overflow: visible; }
+  .resultsWorkspace[data-tournament-swiping] { overflow-anchor: none; }
   .desktopPlayoff { display: none; }
   .mobilePlayoff { display: block; touch-action: pan-y; }
   .mobilePlayoff h3 { font-size: clamp(20px, 5vw, 26px); font-weight: 800; }

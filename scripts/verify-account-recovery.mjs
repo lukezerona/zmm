@@ -625,7 +625,7 @@ test("Z-Bowl playoff results use TBD only until the schedule can be shown", () =
   assert.deepEqual(renderStatus("final"), ["Final"]);
 });
 
-test("Z-Bowl only links to the picks editor while entries are open", () => {
+test("Z-Bowl keeps the picks shortcut out of the tournament headers", () => {
   const jsx = (type, props) => ({ type, props });
   const { BowlGamesHeader } = load("src/app/bowl-games/bowl-games-header.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx },
@@ -636,12 +636,10 @@ test("Z-Bowl only links to the picks editor while entries are open", () => {
     "../zmm/account-menu": { AccountMenu: "account-menu" },
     "../zmm/view-switcher": { TournamentViewSwitcher: "views" },
   });
-  const showsPicks = (view, picksOpen) => nodes(BowlGamesHeader({
-    username: "familyplayer", view, picksOpen, onSignOut() {},
-  })).some((node) => node.props.href === "/bowl-game-selection");
-  assert.equal(showsPicks("central", true), true);
-  assert.equal(showsPicks("central", false), false);
-  assert.equal(showsPicks("history", true), false);
+  for (const view of ["central", "history", "spreadsheet"]) {
+    const header = nodes(BowlGamesHeader({ username: "familyplayer", view, onSignOut() {} }));
+    assert.ok(!header.some((node) => node.props.href === "/bowl-game-selection"));
+  }
   for (const [view, href] of [
     ["central", "/z-bowl/history"], ["spreadsheet", "/z-bowl/spreadsheet?season=2025"],
   ]) {
@@ -1344,11 +1342,17 @@ test("starting screens are stored separately and Z-Bowl respects the spreadsheet
   assert.equal(listeners.size, 0);
 });
 
-test("Z-Bowl redirects an open current spreadsheet, loads exact archive years, and rejects unavailable years", async () => {
+test("Z-Bowl shows the return-to-picks links only before lock and preserves spreadsheet routing", async () => {
   const rules = bowlRules;
   const now = Date.parse("2026-12-07T12:00:00Z");
   const archived = { season_key: "archive", season_year: 2025, entries_lock_at: "2025-12-15T17:00:00Z" };
-  for (const { locked, requestedSeasonYear, shouldRedirect, unavailable } of [
+  for (const { view = "spreadsheet", locked, requestedSeasonYear, shouldRedirect, unavailable, mobile = false } of [
+    { view: "central", locked: false },
+    { view: "central", locked: true },
+    { view: "central", locked: false, mobile: true },
+    { view: "central", locked: true, mobile: true },
+    { view: "history", locked: false, mobile: true },
+    { view: "history", locked: true, mobile: false },
     { locked: false, requestedSeasonYear: null, shouldRedirect: true },
     { locked: true, requestedSeasonYear: null, shouldRedirect: false },
     { locked: false, requestedSeasonYear: 2025, shouldRedirect: false },
@@ -1384,22 +1388,27 @@ test("Z-Bowl redirects an open current spreadsheet, loads exact archive years, a
         },
         bowlStandings: async (_, seasonKey) => ({ locked: seasonKey === "archive" || locked, entries: [] }),
       },
-      "./bowl-games-header": {},
+      "./bowl-games-header": { BowlGamesHeader: "bowl-header" },
       "./bowl-games-game-day": {},
-      "./bowl-games-leaderboard": {},
+      "./bowl-games-leaderboard": { BowlGamesLeaderboard: "bowl-leaderboard", BowlGamesStandingsPreview: "standings-preview" },
       "./bowl-games-spreadsheet": { BowlGamesSpreadsheet: "bowl-spreadsheet" },
       "./bowl-games-result-card": {},
       "./playoff-bracket": {},
       "./printable-bowl-bracket": {},
       "../bracket/print-bracket-dialog": {},
-      "../zmm/tournament-history-summary": {},
+      "../zmm/tournament-history-summary": { TournamentHistorySummary: "history-summary" },
+      "../zmm/use-mobile-tournament-viewport": { useMobileTournamentViewport: () => mobile },
+      "../zmm/use-mobile-tournament-swipe": {
+        MOBILE_TOURNAMENT_TABS: [["games", "Games"], ["leaderboard", "Leaderboard"], ["bracket", "Bracket"]],
+        useMobileTournamentSwipe: () => ({ handlers: {}, resetSwipe() {} }),
+      },
     }, {
       Date: class extends Date { static now() { return now; } },
       document: { ...events, hidden: false },
       navigator: { onLine: false },
       window: { ...events, requestAnimationFrame() {}, cancelAnimationFrame() {}, setTimeout() {} },
     }, "BowlGamesOverview");
-    const props = { view: "spreadsheet", requestedSeasonYear };
+    const props = { view, requestedSeasonYear };
     ui.render(props);
     await ui.runEffects();
     ui.render(props);
@@ -1408,7 +1417,42 @@ test("Z-Bowl redirects an open current spreadsheet, loads exact archive years, a
     const screen = ui.render(props);
     await ui.runEffects();
     assert.deepEqual(routes, shouldRedirect ? ["/bowl-game-selection"] : []);
-    if (shouldRedirect) assert.equal(screen.type, "loading");
+    if (view === "central") {
+      const elements = nodes(screen);
+      const links = elements.filter(({ props }) => props.href === "/bowl-game-selection");
+      assert.equal(links.length, locked ? 0 : mobile ? 1 : 2);
+      assert.ok(links.every(({ props }) => props.children.includes(" Back to Bracket Creation")));
+      const tabs = elements.find(({ props }) => props["aria-label"] === "Tournament Central sections");
+      assert.equal(Boolean(tabs), mobile);
+      assert.equal(elements.some(({ type }) => type === "standings-preview"), mobile);
+      if (mobile) {
+        const tabButtons = nodes(tabs).filter(({ type }) => type === "button");
+        assert.deepEqual(tabButtons.map(({ props }) => props.children), ["Games", "Leaderboard", "Bracket"]);
+        assert.equal(tabButtons[0].props["aria-current"], "page");
+        tabButtons[1].props.onClick();
+        assert.equal(nodes(ui.render(props)).find(({ type }) => type === "bowl-leaderboard").props.mobileActive, true);
+        tabButtons[2].props.onClick();
+        const reopened = nodes(ui.render(props)).find(({ props }) => props["data-tournament-swipe-panel"] === "bracket");
+        assert.equal(reopened.props.inert, false);
+      }
+    }
+    else if (view === "history") {
+      const elements = nodes(screen);
+      const historyTabs = elements.find(({ props }) => props["aria-label"] === "Tournament history sections");
+      assert.equal(Boolean(historyTabs), mobile);
+      assert.equal(elements.find(({ type }) => type === "history-summary").props.seasonYear, 2025);
+      assert.equal(elements.find(({ type }) => type === "bowl-header").props.archiveYear, 2025);
+      assert.equal(elements.some(({ props }) => props.href === "/bowl-game-selection"), !locked);
+      assert.equal(elements.find(({ type }) => type === "bowl-leaderboard").props.onRefresh, undefined);
+      if (mobile) {
+        const buttons = nodes(historyTabs).filter(({ type }) => type === "button");
+        assert.deepEqual(buttons.map(({ props }) => props.children), ["Bracket", "Leaderboard"]);
+        assert.equal(buttons[0].props["aria-current"], "page");
+        buttons[1].props.onClick();
+        assert.equal(nodes(ui.render(props)).find(({ type }) => type === "bowl-leaderboard").props.mobileActive, true);
+      }
+    }
+    else if (shouldRedirect) assert.equal(screen.type, "loading");
     else if (unavailable) {
       const elements = nodes(screen);
       assert.equal(elements.find(({ props }) => props.role === "alert")?.props.children, "That season is not available in the tournament archive yet.");

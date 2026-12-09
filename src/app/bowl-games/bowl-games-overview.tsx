@@ -1,6 +1,6 @@
 "use client";
 
-import { House, PanelRightOpen, Printer } from "lucide-react";
+import { ArrowLeft, CalendarDays, House, LoaderCircle, PanelRightOpen, Printer } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
@@ -17,13 +17,15 @@ import { archivedBowlSeasons, bowlSeasonGames, bowlStandings, currentBowlSeason 
 import { BowlGamesHeader } from "./bowl-games-header";
 import type { AccountSignOutScope } from "../zmm/account-menu";
 import { BowlGamesGameDay } from "./bowl-games-game-day";
-import { BowlGamesLeaderboard } from "./bowl-games-leaderboard";
+import { BowlGamesLeaderboard, BowlGamesStandingsPreview } from "./bowl-games-leaderboard";
 import { BowlGamesSpreadsheet } from "./bowl-games-spreadsheet";
 import { BowlResultCard } from "./bowl-games-result-card";
 import { PlayoffBracket } from "./playoff-bracket";
 import { PrintableBowlBracket } from "./printable-bowl-bracket";
 import { PrintBracketDialog, type PrintBracketMode } from "../bracket/print-bracket-dialog";
 import { TournamentHistorySummary } from "../zmm/tournament-history-summary";
+import { useMobileTournamentViewport } from "../zmm/use-mobile-tournament-viewport";
+import { MOBILE_TOURNAMENT_TABS, useMobileTournamentSwipe, type MobileTournamentView } from "../zmm/use-mobile-tournament-swipe";
 import zmm from "../zmm/march-madness.module.css";
 import spreadsheet from "../zmm/spreadsheet/spreadsheet.module.css";
 import styles from "./bowl-games.module.css";
@@ -34,6 +36,12 @@ const master = "master";
 const FALLBACK_POLL_MS = 30_000;
 const LIVE_REFRESH_DEBOUNCE_MS = 1_000;
 const STANDINGS_HIDDEN_KEY = "zbowl:leaderboard-collapsed";
+const MOBILE_HISTORY_TABS = [["bracket", "Bracket"], ["leaderboard", "Leaderboard"]] as const;
+const mobileActiveStyles = {
+  games: zmm.mobileGamesActive,
+  leaderboard: zmm.mobileLeaderboardActive,
+  bracket: zmm.mobileBracketActive,
+};
 
 export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartingScreen = false }: {
   view: "central" | "history" | "spreadsheet";
@@ -41,6 +49,24 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
   useStartingScreen?: boolean;
 }) {
   const router = useRouter();
+  const mobileViewport = useMobileTournamentViewport();
+  const isCentral = view === "central";
+  const isHistory = view === "history";
+  const mobileCentral = isCentral && mobileViewport;
+  const mobileSections = mobileViewport && (isCentral || isHistory);
+  const mobileTabs = isHistory ? MOBILE_HISTORY_TABS : MOBILE_TOURNAMENT_TABS;
+  const [centralTab, setCentralTab] = useState<MobileTournamentView>("games");
+  const [historyTab, setHistoryTab] = useState<MobileTournamentView>("bracket");
+  const mobileView = isHistory ? historyTab : centralTab;
+  const setMobileView = isHistory ? setHistoryTab : setCentralTab;
+  const bracketTabRef = useRef<HTMLButtonElement>(null);
+  const { workspaceRef, tabBarRef, handlers: mobileSwipe, resetSwipe } = useMobileTournamentSwipe({
+    tabs: mobileTabs,
+    activeView: mobileView,
+    onSwipe: setMobileView,
+    nestedCarouselSelector: `.${zmm.mobilePeekingGameTrack}`,
+    keepWorkspacePosition: isHistory,
+  });
   const requiresExactSeason = view === "spreadsheet" && requestedSeasonYear !== null;
   const isArchive = view === "history" || requiresExactSeason;
   const [username, setUsername] = useState("");
@@ -52,6 +78,7 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
   const [loading, setLoading] = useState(true);
   const [archives, setArchives] = useState<ZBowlSeason[]>([]);
   const [currentSpreadsheetAvailable, setCurrentSpreadsheetAvailable] = useState(false);
+  const [historyPicksDeadline, setHistoryPicksDeadline] = useState<string | null>(null);
   const [selected, setSelected] = useState(master);
   const [showPrintOptions, setShowPrintOptions] = useState(false);
   const [printJob, setPrintJob] = useState<ComponentProps<typeof PrintableBowlBracket> | null>(null);
@@ -66,6 +93,19 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
   const hidePickLinkAtCutoff = useCallback(() => setElapsedDeadline(deadline), [deadline]);
   const active = snapshot?.key === seasonKey ? snapshot : null;
   const championshipFinal = active?.games.some((game) => game.is_championship && game.status === "final") ?? false;
+
+  useEffect(() => {
+    const lockAt = Date.parse(historyPicksDeadline ?? "");
+    if (!Number.isFinite(lockAt)) return;
+    let timer: number;
+    function checkDeadline() {
+      const remaining = lockAt - Date.now();
+      if (remaining <= 0) setHistoryPicksDeadline(null);
+      else timer = window.setTimeout(checkDeadline, Math.min(remaining, 2_147_483_647));
+    }
+    timer = window.setTimeout(checkDeadline, Math.min(Math.max(0, lockAt - Date.now()), 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [historyPicksDeadline]);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -144,7 +184,9 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
       selectedSeasonRef.current = "";
       selectSeason(isArchive ? archived : current.data ? [current.data] : []);
       setArchives(archived);
-      setCurrentSpreadsheetAvailable(Boolean(current.data && isZBowlLocked(current.data, Date.now())));
+      const currentLocked = Boolean(current.data && isZBowlLocked(current.data, Date.now()));
+      setCurrentSpreadsheetAvailable(currentLocked);
+      setHistoryPicksDeadline(isHistory && !currentLocked ? current.data?.entries_lock_at ?? null : null);
       setLoading(false);
       if (!isArchive) {
         metadataChannel = client.channel("zbowl-published-seasons")
@@ -168,7 +210,7 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
       window.removeEventListener("online", refreshMetadata);
       if (client && metadataChannel) void client.removeChannel(metadataChannel);
     };
-  }, [isArchive, requestedSeasonYear, requiresExactSeason, router]);
+  }, [isArchive, isHistory, requestedSeasonYear, requiresExactSeason, router]);
 
   useEffect(() => {
     const client = supabase;
@@ -265,6 +307,7 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
   }, [error, loading, loadingStandings, router, standings.locked, useStartingScreen]);
 
   const picksOpen = Boolean(active && deadline && !standings.locked && elapsedDeadline !== deadline);
+  const showPicksLink = view === "central" && picksOpen && !error;
   const redirectToPicks = view === "spreadsheet" && !isArchive && picksOpen && !error;
   useEffect(() => {
     if (redirectToPicks) router.replace(BOWL_PICKS_PATH);
@@ -289,6 +332,28 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
     return { board: masterBoard, pickOutcomes: undefined, championship: final?.total_score };
   }, [active?.games, masterBoard, selectedEntry]);
   const bowls = board.filter(({ game }) => game.round_number === 0);
+
+  function showMobileView(nextView: MobileTournamentView, scrollToResults = false) {
+    resetSwipe();
+    setMobileView(nextView);
+    window.requestAnimationFrame(() => {
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (isHistory && scrollToResults) {
+        workspaceRef.current?.scrollIntoView({ block: "start", behavior: reduceMotion ? "instant" : "smooth" });
+      } else {
+        window.scrollTo({ top: 0, behavior: isHistory || reduceMotion ? "instant" : "smooth" });
+      }
+    });
+  }
+
+  function selectLeaderboardBracket(id: string) {
+    if (!standings.locked) return;
+    setSelected(id);
+    if (mobileSections) {
+      showMobileView("bracket", isHistory);
+      bracketTabRef.current?.focus({ preventScroll: true });
+    }
+  }
 
   async function signOut(scope: AccountSignOutScope) {
     const result = await supabase?.auth.signOut({ scope });
@@ -318,8 +383,9 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
   const historyHref = view === "spreadsheet"
     ? latestArchive ? getBowlSpreadsheetPath(latestArchive.season_year) : null
     : latestArchive || (championshipFinal && !season?.is_practice) ? BOWL_HISTORY_PATH : null;
-  const header = <BowlGamesHeader username={username} view={view} picksOpen={picksOpen} isCommissioner={isCommissioner}
-    archiveYear={archiveYear} spreadsheetAvailable={standings.locked} historyHref={historyHref} onSignOut={signOut} />;
+  const header = <BowlGamesHeader username={username} view={view} isCommissioner={isCommissioner}
+    archiveYear={archiveYear} spreadsheetAvailable={isHistory ? Boolean(season) : standings.locked}
+    historyHref={historyHref} onSignOut={signOut} />;
 
   if (loading || redirectToPicks || (useStartingScreen && !error)) return <GameLoadingScreen game="bowl-games" />;
 
@@ -346,49 +412,73 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
     );
   }
 
+  const gameDay = isCentral && active ? (
+    <BowlGamesGameDay matchups={masterBoard} liveUpdateState={liveUpdateState} mobile={mobileCentral}
+      lastUpdated={active.updatedAt} onRefresh={() => void refreshStandings()} entryCutoff={
+        deadline && picksOpen ? <EntryDeadlineCountdown key={deadline} deadline={deadline} onExpire={hidePickLinkAtCutoff} /> : null
+      } />
+  ) : null;
+
   return (
     <>
-    <main className={`${styles.page} ${printJob ? styles.hidePicksOnPrint : ""}`}>
+    <main className={`${styles.page} ${zmm.page} ${printJob ? styles.hidePicksOnPrint : ""}`}>
       {header}
-      <div className={`${styles.content} ${styles.overviewContent}`}>
-        {view === "central" ? (
-          <div className={styles.overviewIntro}>
-            <h1>Welcome back, <em>@{username}</em>.</h1>
-          </div>
+      {mobileSections && (isHistory ? seasons.length > 0 : Boolean(active)) && !error && (
+        <nav className={`${zmm.mobileTournamentTabs}${isHistory ? ` ${zmm.mobileHistoryTabs}` : ""}`}
+          aria-label={isHistory ? "Tournament history sections" : "Tournament Central sections"} ref={tabBarRef} {...mobileSwipe}>
+          {mobileTabs.map(([tab, label]) => (
+            <button key={tab} type="button" ref={tab === "bracket" ? bracketTabRef : undefined}
+              className={mobileView === tab ? zmm.mobileTournamentTabActive : undefined}
+              aria-current={mobileView === tab ? "page" : undefined} onClick={() => showMobileView(tab)}>
+              {label}
+            </button>
+          ))}
+        </nav>
+      )}
+      <div className={isCentral ? styles.centralContent : styles.historyContent}>
+        {isCentral ? !mobileViewport && (
+          <section className={zmm.hero}>
+            <div><h1>Welcome back, <em>@{username}</em>.</h1></div>
+            {showPicksLink && (
+              <div className={zmm.heroActions}>
+                <Link className={zmm.historyAction} href={BOWL_PICKS_PATH}>
+                  <ArrowLeft size={17} aria-hidden="true" /> Back to Bracket Creation
+                </Link>
+              </div>
+            )}
+          </section>
         ) : (
-          <section className={`${zmm.historyHero} ${styles.overviewHistoryIntro}`}>
+          <div className={zmm.historySwipeHeader} {...(mobileSections ? mobileSwipe : {})}>
+          <section className={zmm.historyHero}>
             <h1>Bowl Games History</h1>
             <div className={zmm.historyControls}>
-              <Link className={zmm.historyAction} href={BOWL_GAMES_PATH}>
+              <Link className={zmm.historyAction} href={BOWL_GAMES_PATH} draggable={!mobileSections}>
                 <House size={17} aria-hidden="true" />
                 Back to current
               </Link>
               {seasons.length > 0 && (
                 <label className={zmm.historyYearPicker}>
                   <span>Season</span>
-                  <select value={seasonKey} onChange={(event) => {
+                  <select value={seasonKey} data-tournament-swipe-select onChange={(event) => {
                     const year = seasons.find((item) => item.season_key === event.target.value)?.season_year;
-                    if (year !== undefined) router.push(getBowlHistoryPath(year), { scroll: false });
+                    if (year !== undefined) {
+                      resetSwipe();
+                      router.push(getBowlHistoryPath(year), { scroll: false });
+                    }
                   }}>
                     {seasons.map((item) => <option key={item.season_key} value={item.season_key}>{item.season_year}</option>)}
                   </select>
                 </label>
               )}
+              {historyPicksDeadline && (
+                <Link className={zmm.historyAction} href={BOWL_PICKS_PATH} draggable={!mobileSections}>
+                  <ArrowLeft size={17} aria-hidden="true" /> Back to create bracket
+                </Link>
+              )}
             </div>
           </section>
-        )}
-        {error ? (
-          <section className={styles.panel}><p role="alert">{error}</p>
-            <button className={styles.secondary} type="button" onClick={() => window.location.reload()}>Try again</button></section>
-        ) : !season ? (
-          <section className={styles.panel}><p>{view === "history"
-            ? "No completed Bowl Games seasons are available yet."
-            : "The bowl schedule hasn’t been published yet."}</p></section>
-        ) : !active ? <p role="status">Loading schedule and leaderboard…</p> : (
-          <>
-          {view === "history" && (
+          {active && season && !error && (
             <TournamentHistorySummary
-              className={styles.overviewHistorySummary}
               seasonYear={season.season_year}
               champion={archivedFinal?.winner?.name ?? "To be determined"}
               championshipScore={championshipScore}
@@ -396,20 +486,59 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
               poolWinner={(archivedFinal ? rows.filter((row) => row.rank === 1).map((row) => row.displayName).join(", ") : "") || "—"}
             />
           )}
-          {view === "central" && (
+          </div>
+        )}
+        {error ? (
+          <section className={styles.panel}><p role="alert">{error}</p>
+            <button className={styles.secondary} type="button" onClick={() => window.location.reload()}>Try again</button></section>
+        ) : !season ? (
+          isHistory ? (
+            <section className={zmm.historyEmpty}>
+              <CalendarDays size={34} aria-hidden="true" />
+              <h2>No completed Bowl Games seasons yet</h2>
+              <p>Completed seasons will appear here with their brackets, standings, and final results.</p>
+            </section>
+          ) : <section className={styles.panel}><p>The bowl schedule hasn’t been published yet.</p></section>
+        ) : !active ? (
+          isHistory ? <section className={zmm.historyEmpty} role="status">
+            <LoaderCircle className={zmm.spinner} size={30} aria-hidden="true" /><strong>Loading the selected season…</strong>
+          </section> : <p role="status">Loading schedule and leaderboard…</p>
+        ) : (
+          <>
+          {isCentral && !mobileCentral && (
             <>
               {practiceNotice}
-              <BowlGamesGameDay matchups={masterBoard} liveUpdateState={liveUpdateState}
-                lastUpdated={active.updatedAt} onRefresh={() => void refreshStandings()} entryCutoff={
-                deadline && picksOpen
-                  ? <EntryDeadlineCountdown key={deadline} deadline={deadline} onExpire={hidePickLinkAtCutoff} />
-                  : null
-              } />
+              {gameDay}
             </>
           )}
-          <div className={`${zmm.tournamentWorkspace} ${styles.centralLayout}${standingsHidden ? ` ${zmm.tournamentWorkspaceCollapsed}` : ""}`}>
+          <section className={`${zmm.tournamentWorkspace} ${styles.resultsWorkspace}${mobileSections
+            ? ` ${zmm.mobileSwipeWorkspace} ${mobileActiveStyles[mobileView]}`
+            : standingsHidden ? ` ${zmm.tournamentWorkspaceCollapsed}` : ""}`}
+            aria-label={isHistory ? `${season.season_year} brackets and final standings` : "Tournament brackets and family standings"}
+            ref={mobileSections ? workspaceRef : undefined}
+            {...(mobileSections ? mobileSwipe : {})}>
+            {mobileCentral && (
+              <div className={zmm.mobileGamesPane} data-tournament-swipe-panel="games"
+                data-tournament-swipe-active={mobileView === "games" || undefined} inert={mobileView !== "games"}>
+                <div className={zmm.mobileTournamentOverview}>
+                  {practiceNotice}
+                  {gameDay}
+                  <BowlGamesStandingsPreview rows={rows} selected={selectedId} locked={standings.locked}
+                    viewerUsername={username} onSelect={selectLeaderboardBracket} onViewLeaderboard={() => showMobileView("leaderboard")} />
+                </div>
+              </div>
+            )}
+            <div className={zmm.bracketPane}
+              data-tournament-swipe-panel={mobileSections ? "bracket" : undefined}
+              data-tournament-swipe-active={mobileSections && mobileView === "bracket" || undefined}
+              inert={mobileSections && mobileView !== "bracket"}>
+            {showPicksLink && (
+              <Link className={zmm.mobileBracketCreateLink} href={BOWL_PICKS_PATH}>
+                <ArrowLeft size={16} aria-hidden="true" /> Back to Bracket Creation
+              </Link>
+            )}
             <div className={styles.overviewPanels}>
-            {standingsHidden && (
+            {standingsHidden && !mobileSections && (
               <div className={`${zmm.showLeaderboardBar} ${styles.showStandings}`}>
                 <button type="button" aria-expanded={false} aria-controls="zbowl-leaderboard-pane" onClick={() => updateStandingsHidden(false)}>
                   <PanelRightOpen size={16} aria-hidden="true" /> Show leaderboard
@@ -424,7 +553,7 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
                 <div className={zmm.bracketViewerControls}>
                   <label>
                     <span>Choose a bracket</span>
-                    <select aria-label="Bracket to view"
+                    <select aria-label="Bracket to view" data-tournament-swipe-select
                       title={!standings.locked ? "Participant brackets are hidden until entries lock" : undefined}
                       disabled={!standings.locked || rows.length === 0} value={selectedId}
                       data-owned-bracket={rows.some((row) => row.id === selectedId && row.isMine) || undefined}
@@ -469,12 +598,13 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
               </div>
             </section>
             </div>
+            </div>
             <BowlGamesLeaderboard headingLabel={view === "history" ? `FINAL ${season.season_year} RESULTS` : "FAMILY STANDINGS"}
-              seasonYear={season.season_year} rows={rows} selected={selectedId} locked={standings.locked} onSelect={setSelected}
-              viewerUsername={username}
+              seasonYear={season.season_year} rows={rows} selected={selectedId} locked={standings.locked} onSelect={selectLeaderboardBracket}
+              viewerUsername={username} mobileActive={mobileSections ? mobileView === "leaderboard" : undefined}
               hidden={standingsHidden} onHide={() => updateStandingsHidden(true)} onRefresh={view === "central" ? refreshStandings : undefined}
               showPaymentStatus={view === "central"} liveUpdateState={liveUpdateState} updatedAt={active.updatedAt} />
-          </div>
+          </section>
           </>
         )}
       </div>
