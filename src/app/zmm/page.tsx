@@ -775,7 +775,7 @@ export default function MarchMadnessPage() {
           <div className={styles.heroActions}>
             <Link className={styles.historyAction} href={MARCH_MADNESS_PICKS_PATH}>
               <ArrowLeft size={17} aria-hidden="true" />
-              Back to create bracket
+              Back to Bracket Creation
             </Link>
           </div>
         )}
@@ -894,7 +894,7 @@ export default function MarchMadnessPage() {
           {preTournamentMode && (
             <Link className={styles.mobileBracketCreateLink} href={MARCH_MADNESS_PICKS_PATH}>
               <ArrowLeft size={16} aria-hidden="true" />
-              Back to create bracket
+              Back to Bracket Creation
             </Link>
           )}
           {leaderboardCollapsed && (

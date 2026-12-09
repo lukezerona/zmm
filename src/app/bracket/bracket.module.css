@@ -8,6 +8,10 @@
     #03080d;
 }
 
+.page {
+  --bracket-action-size: 42px;
+}
+
 .page::before {
   content: "";
   position: fixed;
@@ -59,11 +63,6 @@
   background: rgba(10, 91, 128, 0.22) !important;
 }
 
-.historyButton {
-  border-color: rgba(47, 174, 231, 0.3) !important;
-  color: #9ddffb !important;
-}
-
 .tournamentCentralButton:hover {
   border-color: rgba(73, 201, 255, 0.72) !important;
   color: #ffffff !important;
@@ -104,7 +103,7 @@
 }
 
 .hero {
-  padding: 62px 0 24px;
+  padding: 12px 0 24px;
 }
 
 .controlArea {
@@ -166,7 +165,8 @@
   box-shadow: 0 20px 55px rgba(0, 0, 0, 0.24);
 }
 
-.mobileProgressCard {
+.mobileProgressCard,
+.mobileEntryCountdown {
   display: none;
 }
 
@@ -376,13 +376,13 @@
 
 .toolbarActions > button,
 .saveFooter > button {
-  min-width: 136px;
-  height: 42px;
+  width: var(--bracket-action-size);
+  height: var(--bracket-action-size);
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 0 16px;
+  padding: 0;
   border: 1px solid #25aeea;
   border-radius: 9px;
   color: #031018;
@@ -411,9 +411,6 @@
 }
 
 .toolbarActions .printButton {
-  width: 42px;
-  min-width: 0;
-  padding: 0;
   border-color: #245d7a;
   color: #a8ddf5;
   background: #081923;
@@ -1012,14 +1009,37 @@
 }
 
 @media (max-width: 760px) {
+  .page {
+    --bracket-action-size: 44px;
+  }
+
   .header {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "brand account" "actions actions";
-    padding-inline: 10px;
+    --zmm-mobile-logo-width: clamp(62px, 23vw, 96px);
+    --game-switch-trigger-width: clamp(20px, 6vw, 28px);
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "brand actions account";
+    column-gap: clamp(4px, 1.5vw, 10px);
+    padding: 4px 8px;
   }
 
   .headerActions {
     justify-self: center;
+    min-width: 0;
+    gap: 4px;
+  }
+
+  .headerActions > button {
+    min-height: 44px;
+    justify-content: center;
+    gap: 4px;
+    padding: 0 clamp(4px, 1.4vw, 9px);
+    font-size: clamp(9px, 2.8vw, 12px);
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  .headerActions > .headerCommissionerButton {
+    display: none;
   }
 
   .bracketToolbar {
@@ -1027,7 +1047,11 @@
   }
 
   .hero {
-    padding-top: 45px;
+    padding-block: 8px;
+  }
+
+  .kicker {
+    font-size: 14px;
   }
 
   .hero > div:first-child {
@@ -1035,44 +1059,34 @@
   }
 
   .controlArea {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    align-items: stretch;
-    gap: 10px;
-  }
-
-  .controlArea > .mobileProgressCard {
-    grid-column: 1;
-    grid-row: 1;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 12px;
+    border: 1px solid #19384a;
+    border-radius: 13px;
+    background: linear-gradient(145deg, rgba(10, 26, 37, 0.96), rgba(5, 14, 21, 0.98));
+    box-shadow: 0 16px 42px rgba(0, 0, 0, 0.2);
   }
 
   .controlArea > .identityCard {
-    grid-column: 2;
-    grid-row: 1;
+    grid-area: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
   }
 
   .hero h1 {
     font-size: clamp(37px, 12vw, 58px);
   }
 
-  .identityCard,
   .mobileProgressCard {
-    min-width: 0;
-    padding: 12px;
-    border: 1px solid #19384a;
-    border-radius: 13px;
-    background: linear-gradient(
-      145deg,
-      rgba(10, 26, 37, 0.96),
-      rgba(5, 14, 21, 0.98)
-    );
-    box-shadow: 0 16px 42px rgba(0, 0, 0, 0.2);
-  }
-
-  .mobileProgressCard {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
     gap: 10px;
+    min-width: 0;
   }
 
   .mobileProgressCard .progressCopy {
@@ -1089,21 +1103,23 @@
     height: 6px;
   }
 
-  .mobileProgressCard .entryCountdown {
-    display: grid;
-    width: fit-content;
-    grid-template-columns: 16px minmax(0, 1fr);
-    gap: 2px 5px;
-    padding: 6px;
+  .mobileEntryCountdown {
+    display: block;
   }
 
-  .mobileProgressCard .entryCountdownCopy {
-    display: contents;
-    font-size: 11px;
+  .mobileEntryCountdown .entryCountdown {
+    display: flex;
+    width: 100%;
+    margin-top: 0;
+    padding: 8px 10px;
   }
 
-  .mobileProgressCard .entryCountdownCopy > strong {
-    grid-column: 1 / -1;
+  .mobileEntryCountdown .entryCountdownCopy {
+    flex: 1;
+    justify-content: space-between;
+  }
+
+  .mobileEntryCountdown .entryCountdownCopy > strong {
     font-size: clamp(14px, 4.2vw, 18px);
   }
 
@@ -1154,35 +1170,15 @@
   }
 
   .mobileProgressCard .toolbarActions {
-    display: grid;
-    grid-template-columns: 44px minmax(0, 1fr);
-    gap: 7px;
+    gap: 6px;
   }
-
-  .mobileProgressCard .toolbarActions > button {
-    min-width: 0;
-    height: 44px;
-    gap: 5px;
-    padding: 0 5px;
-    font-size: 11px;
-  }
-
-  .mobileProgressCard .toolbarActions .printButton { width: 44px; padding: 0; }
 
   .bracketToolbar {
     display: none;
   }
 
-  .toolbarActions {
-    width: 100%;
-  }
-
-  .toolbarActions > button {
-    width: 100%;
-  }
-
   .bracketIntro {
-    padding-top: 36px;
+    padding-top: 12px;
   }
 
   .bracketCanvasFrame {
@@ -1651,12 +1647,7 @@
   }
 
   .saveFooter {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .saveFooter > button {
-    width: 100%;
+    gap: 12px;
   }
 }
 
@@ -1672,27 +1663,6 @@
   .saveFooter,
   .statusMessage {
     width: min(calc(100% - 24px), 1680px);
-  }
-
-  .header {
-    padding-inline: 13px;
-  }
-
-  .headerActions > button {
-    padding: 9px 11px;
-    font-size: 11px;
-  }
-
-  .tournamentCentralButton span {
-    display: none;
-  }
-
-  .historyButton {
-    display: none !important;
-  }
-
-  .identityCard {
-    padding: 10px;
   }
 
   .mobileBracketFrame {

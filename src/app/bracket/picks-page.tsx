@@ -10,9 +10,9 @@ import {
   Check,
   Clock3,
   Copy,
-  History,
   LayoutDashboard,
   LoaderCircle,
+  LockKeyhole,
   Pencil,
   Plus,
   Printer,
@@ -364,6 +364,13 @@ export default function BracketPage() {
   const editingBusy = savingName || creatingBracketMode !== null || deletingBracket;
   const busy = saving || editingBusy;
   const canSave = !locked && !busy && !editingName && (!activeBracketId || dirty);
+  const saveButtonLabel = locked
+    ? "Entries locked"
+    : saving
+      ? "Saving bracket"
+      : saveSucceeded
+        ? "Bracket saved"
+        : "Save bracket";
   const validTiebreaker = tiebreaker !== "" && Number.isInteger(Number(tiebreaker)) && Number(tiebreaker) >= 0;
   const complete = completedPicks === TOTAL_PICKS && validTiebreaker;
   const autosave = usePickAutosave({
@@ -830,18 +837,10 @@ export default function BracketPage() {
         />
         <div className={styles.headerActions}>
           {isCommissioner && (
-            <button type="button" onClick={openCommissioner}>
+            <button type="button" className={styles.headerCommissionerButton} onClick={openCommissioner}>
               <ShieldCheck size={17} /> Commissioner
             </button>
           )}
-          <button
-            type="button"
-            className={styles.historyButton}
-            onClick={openHistory}
-          >
-            <History size={17} aria-hidden="true" />
-            <span>History</span>
-          </button>
           <button
             type="button"
             className={styles.tournamentCentralButton}
@@ -854,6 +853,10 @@ export default function BracketPage() {
         <div className={styles.headerAccount}>
           <AccountMenu
             profile={{ user_id: userId, username }}
+            isCommissioner={isCommissioner}
+            commissionerReturnTo={MARCH_MADNESS_PICKS_PATH}
+            commissionerShortcutVisible
+            canNavigateToCommissioner={canLeaveBracket}
             onOpenHistory={openHistory}
             onSignOut={signOut}
           />
@@ -867,6 +870,11 @@ export default function BracketPage() {
       </section>
 
       <div className={styles.controlArea}>
+        {millisecondsUntilLock !== null && !locked && (
+          <div className={styles.mobileEntryCountdown}>
+            <EntryCountdown remaining={millisecondsUntilLock} deadline={entryDeadline} />
+          </div>
+        )}
         <div className={styles.identityCard}>
           <div className={styles.bracketSelector}>
             <label htmlFor="family-bracket">FAMILY BRACKET</label>
@@ -1027,9 +1035,6 @@ export default function BracketPage() {
                 }}
               />
             </div>
-            {millisecondsUntilLock !== null && !locked && (
-              <EntryCountdown remaining={millisecondsUntilLock} deadline={entryDeadline} />
-            )}
             {!locked && <span className={styles.autosaveStatus} role="status">{saveStatus}</span>}
           </div>
           <div className={styles.toolbarActions}>
@@ -1049,30 +1054,18 @@ export default function BracketPage() {
               }
               onClick={saveBracket}
               disabled={!canSave}
-              aria-label={
-                locked
-                  ? "Entries locked"
-                  : saving
-                    ? "Saving bracket"
-                    : saveSucceeded
-                      ? "Bracket saved"
-                      : "Save bracket"
-              }
+              aria-label={saveButtonLabel}
+              title={saveButtonLabel}
             >
-              {saving ? (
-                <LoaderCircle className={styles.spinner} size={16} />
+              {locked ? (
+                <LockKeyhole size={16} aria-hidden="true" />
+              ) : saving ? (
+                <LoaderCircle className={styles.spinner} size={16} aria-hidden="true" />
               ) : saveSucceeded ? (
                 <Check size={18} strokeWidth={3} aria-hidden="true" />
               ) : (
                 <Save size={16} aria-hidden="true" />
               )}
-              {locked
-                ? "Locked"
-                : saving
-                  ? "Saving"
-                  : saveSucceeded
-                    ? null
-                    : "Save"}
             </button>
           </div>
         </div>
@@ -1108,30 +1101,18 @@ export default function BracketPage() {
             }
             onClick={saveBracket}
             disabled={!canSave}
-            aria-label={
-              locked
-                ? "Entries locked"
-                : saving
-                  ? "Saving bracket"
-                  : saveSucceeded
-                    ? "Bracket saved"
-                    : "Save bracket"
-            }
+            aria-label={saveButtonLabel}
+            title={saveButtonLabel}
           >
-            {saving ? (
-              <LoaderCircle className={styles.spinner} size={18} />
+            {locked ? (
+              <LockKeyhole size={18} aria-hidden="true" />
+            ) : saving ? (
+              <LoaderCircle className={styles.spinner} size={18} aria-hidden="true" />
             ) : saveSucceeded ? (
               <Check size={20} strokeWidth={3} aria-hidden="true" />
             ) : (
               <Save size={18} aria-hidden="true" />
             )}
-            {locked
-              ? "Entries locked"
-              : saving
-                ? "Saving…"
-                : saveSucceeded
-                  ? null
-                  : "Save bracket"}
           </button>
         </div>
         </section>
@@ -1229,30 +1210,18 @@ export default function BracketPage() {
           }
           onClick={saveBracket}
           disabled={!canSave}
-          aria-label={
-            locked
-              ? "Entries locked"
-              : saving
-                ? "Saving bracket"
-                : saveSucceeded
-                  ? "Bracket saved"
-                  : "Save bracket"
-          }
+          aria-label={saveButtonLabel}
+          title={saveButtonLabel}
         >
-          {saving ? (
-            <LoaderCircle className={styles.spinner} size={18} />
+          {locked ? (
+            <LockKeyhole size={18} aria-hidden="true" />
+          ) : saving ? (
+            <LoaderCircle className={styles.spinner} size={18} aria-hidden="true" />
           ) : saveSucceeded ? (
             <Check size={20} strokeWidth={3} aria-hidden="true" />
           ) : (
             <Save size={18} aria-hidden="true" />
           )}
-          {locked
-            ? "Entries locked"
-            : saving
-              ? "Saving…"
-              : saveSucceeded
-                ? null
-                : "Save bracket"}
         </button>
       </footer>
     </main>
