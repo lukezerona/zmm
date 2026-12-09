@@ -1,6 +1,4 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { MARCH_MADNESS_PICKS_PATH } from "./tournament-navigation";
-import { getTournamentStartingPath } from "./tournament-preference";
 
 export const CREATION_TEST_SEASON_YEAR = 2026;
 
@@ -47,10 +45,4 @@ export async function getTournamentLifecycle(
     championshipTipoff: data.championship_tipoff,
     championshipComplete: data.championship_complete,
   };
-}
-
-export function tournamentDestination(lifecycle: TournamentLifecycle) {
-  return lifecycle.phase === "picks_open"
-    ? MARCH_MADNESS_PICKS_PATH
-    : getTournamentStartingPath();
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { ZmmHeaderBrand } from "@/components/game-branding";
+import { tournamentReturnHref } from "@/lib/auth-navigation";
 import { getCommissionerHref, getMarchMadnessHistoryPath, getMarchMadnessSpreadsheetPath, MARCH_MADNESS_PATH, MARCH_MADNESS_PICKS_PATH } from "@/lib/tournament-navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -196,7 +197,7 @@ export default function HistoryPage() {
 
     const { data: userData } = await client.auth.getUser();
     if (!userData.user) {
-      router.replace("/");
+      router.replace(tournamentReturnHref("/", getMarchMadnessHistoryPath() + window.location.search));
       return;
     }
 
@@ -224,7 +225,7 @@ export default function HistoryPage() {
         (candidate) => candidate.user_id === userData.user.id,
       );
       if (!currentProfile) {
-        router.replace("/accept-invite");
+        router.replace(tournamentReturnHref("/accept-invite", getMarchMadnessHistoryPath() + window.location.search));
         return;
       }
 

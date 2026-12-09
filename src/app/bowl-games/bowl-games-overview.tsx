@@ -8,9 +8,10 @@ import { flushSync } from "react-dom";
 import EntryDeadlineCountdown from "@/components/entry-deadline-countdown";
 import { GameLoadingScreen } from "@/components/game-loading-screen";
 import type { LiveUpdateState } from "@/components/live-update-status";
+import { tournamentReturnHref } from "@/lib/auth-navigation";
 import { isCommissionerUser } from "@/lib/commissioner";
 import { supabase } from "@/lib/supabase";
-import { BOWL_GAMES_PATH, BOWL_HISTORY_PATH, BOWL_PICKS_PATH, BOWL_SIGN_IN_PATH, getBowlHistoryPath, getBowlSpreadsheetPath } from "@/lib/tournament-navigation";
+import { BOWL_GAMES_PATH, BOWL_HISTORY_PATH, BOWL_PICKS_PATH, BOWL_SIGN_IN_PATH, BOWL_START_PATH, getBowlHistoryPath, getBowlSpreadsheetPath } from "@/lib/tournament-navigation";
 import { getTournamentStartingPath } from "@/lib/tournament-preference";
 import { buildZBowlLeaderboard, deriveZBowlBoard, deriveZBowlResults, getConfirmedZBowlPlayoffMatchups, getZBowlPickOutcomes, isZBowlLocked, type ZBowlGame, type ZBowlSeason, type ZBowlStandings } from "@/lib/zbowl";
 import { archivedBowlSeasons, bowlSeasonGames, bowlStandings, currentBowlSeason } from "./bowl-games-data";
@@ -160,8 +161,11 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
       if (!client) throw new Error("Not connected");
       const { data } = await client.auth.getUser();
       if (canceled) return;
+      const requested = view === "spreadsheet" ? getBowlSpreadsheetPath(requestedSeasonYear)
+        : isHistory ? getBowlHistoryPath(requestedSeasonYear)
+        : useStartingScreen ? BOWL_START_PATH : BOWL_GAMES_PATH;
       if (!data.user) {
-        router.replace(BOWL_SIGN_IN_PATH);
+        router.replace(tournamentReturnHref("/", requested));
         return;
       }
       const [profile, current, archived] = await Promise.all([
@@ -176,7 +180,7 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
       if (profile.error) throw profile.error;
       if (!isArchive && current.error) throw current.error;
       if (!profile.data) {
-        router.replace("/accept-invite");
+        router.replace(tournamentReturnHref("/accept-invite", requested));
         return;
       }
       setUsername(profile.data.username);
@@ -214,7 +218,7 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
       window.removeEventListener("online", refreshMetadata);
       if (client && metadataChannel) void client.removeChannel(metadataChannel);
     };
-  }, [isArchive, isHistory, requestedSeasonYear, requiresExactSeason, router]);
+  }, [isArchive, isHistory, requestedSeasonYear, requiresExactSeason, router, useStartingScreen, view]);
 
   useEffect(() => {
     const client = supabase;

@@ -1,6 +1,7 @@
 "use client";
 
 import { ZmmHeaderBrand } from "@/components/game-branding";
+import { tournamentReturnHref } from "@/lib/auth-navigation";
 import EntryDeadlineCountdown from "@/components/entry-deadline-countdown";
 import { GameLoadingScreen } from "@/components/game-loading-screen";
 import { LiveRefreshButton, LiveUpdateStatus, type LiveUpdateState } from "@/components/live-update-status";
@@ -175,7 +176,7 @@ export default function MarchMadnessPage() {
 
       const { data: userData } = await client.auth.getUser();
       if (!userData.user) {
-        router.replace("/");
+        router.replace(tournamentReturnHref("/", MARCH_MADNESS_PATH));
         return false;
       }
 
@@ -277,7 +278,7 @@ export default function MarchMadnessPage() {
         (candidate) => candidate.user_id === userData.user.id,
       );
       if (!currentProfile) {
-        router.replace("/accept-invite");
+        router.replace(tournamentReturnHref("/accept-invite", MARCH_MADNESS_PATH));
         return false;
       }
 

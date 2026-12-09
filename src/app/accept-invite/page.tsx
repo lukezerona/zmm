@@ -10,10 +10,8 @@ import {
   UserRound,
 } from "lucide-react";
 import { ZeronaGamesLogo } from "@/components/game-branding";
-import { RETURN_TO_SIGN_IN_SESSION_KEY } from "@/lib/auth-navigation";
+import { RETURN_TO_SIGN_IN_SESSION_KEY, safeTournamentReturnPath, tournamentReturnHref } from "@/lib/auth-navigation";
 import { supabase } from "@/lib/supabase";
-import { getTournamentLifecycle, tournamentDestination } from "@/lib/tournament-lifecycle";
-import { MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
 import styles from "./invite.module.css";
 
 const usernamePattern = /^[a-z0-9][a-z0-9_.-]{2,23}$/;
@@ -29,6 +27,10 @@ export default function AcceptInvitePage() {
   const [loading, setLoading] = useState(false);
   const [complete, setComplete] = useState(false);
   const [message, setMessage] = useState("");
+
+  function requestedDestination() {
+    return safeTournamentReturnPath(new URLSearchParams(window.location.search).get("next"));
+  }
 
   useEffect(() => {
     async function loadInvitation() {
@@ -58,7 +60,7 @@ export default function AcceptInvitePage() {
       }
 
       if (profile) {
-        router.replace(MARCH_MADNESS_PATH);
+        router.replace(requestedDestination() ?? "/");
         return;
       }
 
@@ -71,20 +73,11 @@ export default function AcceptInvitePage() {
 
   function returnToSignIn() {
     window.sessionStorage.setItem(RETURN_TO_SIGN_IN_SESSION_KEY, "true");
-    router.replace("/");
+    router.replace(tournamentReturnHref("/", requestedDestination()));
   }
 
-  async function continueToMarchMadness() {
-    if (supabase) {
-      try {
-        const lifecycle = await getTournamentLifecycle(supabase);
-        router.replace(tournamentDestination(lifecycle));
-        return;
-      } catch {
-        // Account setup has succeeded even if the tournament status is unavailable.
-      }
-    }
-    router.replace(MARCH_MADNESS_PATH);
+  function continueToTournament() {
+    router.replace(requestedDestination() ?? "/");
   }
 
   async function createAccount(event: FormEvent<HTMLFormElement>) {
@@ -181,8 +174,8 @@ export default function AcceptInvitePage() {
             <CheckCircle2 size={46} />
             <h1>You’re on the roster</h1>
             <p>Your Zerona Games account is ready. Sign in next time with the username <strong>{username.trim().toLowerCase()}</strong>.</p>
-            <button type="button" onClick={continueToMarchMadness}>
-              Continue to March Madness
+            <button type="button" onClick={continueToTournament}>
+              Continue to Zerona Games
             </button>
           </div>
         ) : (

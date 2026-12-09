@@ -4,14 +4,11 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Eye, EyeOff, LoaderCircle, LockKeyhole, UserRound, X } from "lucide-react";
 import { ZeronaGamesLogo } from "@/components/game-branding";
-import { RETURN_TO_SIGN_IN_SESSION_KEY } from "@/lib/auth-navigation";
+import { RETURN_TO_SIGN_IN_SESSION_KEY, safeTournamentReturnPath, tournamentReturnHref } from "@/lib/auth-navigation";
 import { BOWL_PICKS_PATH } from "@/lib/tournament-navigation";
 import { getBowlStartingEntryPath } from "@/lib/tournament-preference";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
-import {
-  getTournamentLifecycle,
-  tournamentDestination,
-} from "@/lib/tournament-lifecycle";
+import { getSeasonLandingDestination } from "@/lib/season-landing";
 import styles from "./page.module.css";
 
 type LoginResponse = {
@@ -43,15 +40,13 @@ export default function LoginPage() {
       .maybeSingle();
 
     if (profileError) throw profileError;
-    if (!data) return "/accept-invite";
-
     const search = new URLSearchParams(window.location.search);
-    if (search.get("game") === "bowl-games") {
-      return search.get("view") === "picks" ? BOWL_PICKS_PATH : getBowlStartingEntryPath();
-    }
-
-    const lifecycle = await getTournamentLifecycle(supabase);
-    return tournamentDestination(lifecycle);
+    const explicit = safeTournamentReturnPath(search.get("next")) ??
+      (search.get("game") === "bowl-games"
+        ? (search.get("view") === "picks" ? BOWL_PICKS_PATH : getBowlStartingEntryPath())
+        : null);
+    if (!data) return tournamentReturnHref("/accept-invite", explicit);
+    return explicit ?? await getSeasonLandingDestination(supabase, userId);
   }
 
   useEffect(() => {

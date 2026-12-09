@@ -3,6 +3,25 @@ import { BOWL_GAMES_PATH, BOWL_SPREADSHEET_PATH, BOWL_START_PATH, MARCH_MADNESS_
 export type TournamentStartingScreen = "brackets" | "spreadsheet";
 export type TournamentSport = "march-madness" | "bowl-games";
 
+const lastVisitedSportKey = "zerona-games:last-visited-sport";
+
+export function getLastVisitedTournamentSport(): TournamentSport | null {
+  try {
+    const sport = window.localStorage.getItem(lastVisitedSportKey);
+    return sport === "march-madness" || sport === "bowl-games" ? sport : null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberTournamentSport(sport: TournamentSport) {
+  try {
+    window.localStorage.setItem(lastVisitedSportKey, sport);
+  } catch {
+    // The homepage can still use the current season when browser storage is disabled.
+  }
+}
+
 const startingScreenKeys: Record<TournamentSport, string> = {
   "march-madness": "zmm:starting-screen",
   "bowl-games": "zbowl:starting-screen",

@@ -6,10 +6,11 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { usePickAutosave, usePickEdits } from "@/lib/use-pick-autosave";
 import { flushSync } from "react-dom";
 import { GameLoadingScreen } from "@/components/game-loading-screen";
+import { tournamentReturnHref } from "@/lib/auth-navigation";
 import { isCommissionerUser } from "@/lib/commissioner";
 import { formatEntryCountdown } from "@/lib/entry-countdown";
 import { supabase } from "@/lib/supabase";
-import { BOWL_HISTORY_PATH, BOWL_SIGN_IN_PATH } from "@/lib/tournament-navigation";
+import { BOWL_HISTORY_PATH, BOWL_PICKS_PATH, BOWL_SIGN_IN_PATH } from "@/lib/tournament-navigation";
 import { getBowlStartingEntryPath } from "@/lib/tournament-preference";
 import {
   changeZBowlPick, deriveZBowlBoard, getZBowlMissingPicks, isZBowlLocked, isZBowlTiebreakValid, scoreZBowlEntry, zbowlMaxPoints,
@@ -124,7 +125,7 @@ export default function BowlGamesPage() {
       if (canceled) return;
       if (profile.error || seasons.error) throw new Error("Could not load pool");
       if (!profile.data) {
-        router.replace("/accept-invite");
+        router.replace(tournamentReturnHref("/accept-invite", BOWL_PICKS_PATH));
         return;
       }
       setUsername(profile.data.username);

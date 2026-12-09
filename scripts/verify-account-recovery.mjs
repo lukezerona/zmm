@@ -34,7 +34,7 @@ const userId = "fixture-account";
 const tournamentNavigation = load("src/lib/tournament-navigation.ts", {});
 const entryCountdown = load("src/lib/entry-countdown.ts", {});
 const recoveryRules = load("src/lib/password-recovery.ts", {});
-const authNavigation = load("src/lib/auth-navigation.ts", {});
+const authNavigation = load("src/lib/auth-navigation.ts", { "./tournament-navigation": tournamentNavigation });
 const bowlRules = load("src/lib/zbowl.ts", {
   "./eastern-game-day": load("src/lib/eastern-game-day.ts", {}),
 });
@@ -357,6 +357,8 @@ function renderWithHooks(file, imports, globals = {}, exportName = "default") {
     react, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "next/image": { default: "image" },
     "@/components/game-branding": { ZeronaGamesLogo: "zerona-games-logo", ZmmHeaderBrand: "zmm-header-brand" },
+    "@/lib/auth-navigation": authNavigation,
+    "@/lib/season-landing": {},
     "@/lib/tournament-navigation": tournamentNavigation,
     "@/lib/use-pick-autosave": load("src/lib/use-pick-autosave.ts", { react }, globals),
     ...imports,
@@ -1089,7 +1091,7 @@ test("recovery keeps the Supabase session server-side, refuses blank passwords, 
   assert.equal((await reset("fixture-new-password")).status, 400);
 });
 
-test("invite setup with a regular email still creates a username and can sign in with it", async () => {
+test("invite setup preserves a requested sport and still creates a usable username", async () => {
   const account = { id: userId, email };
   let profile;
   let savedPassword;
@@ -1098,11 +1100,6 @@ test("invite setup with a regular email still creates a username and can sign in
   const ui = renderWithHooks("src/app/accept-invite/page.tsx", {
     ...navigation,
     "next/navigation": { useRouter: () => inviteRouter },
-    "@/lib/auth-navigation": { RETURN_TO_SIGN_IN_SESSION_KEY: "fixture" },
-    "@/lib/tournament-lifecycle": {
-      getTournamentLifecycle: async () => ({ phase: "picks_open" }),
-      tournamentDestination: ({ phase }) => phase === "picks_open" ? "/march-madness-selection" : "/zmm",
-    },
     "@/lib/supabase": { supabase: {
       auth: {
         getSession: async () => ({ data: { session: { user: account } } }),
@@ -1118,7 +1115,7 @@ test("invite setup with a regular email still creates a username and can sign in
         };
       },
     } },
-  });
+  }, { window: { location: { search: "?next=%2Fbowl-game-selection" } } });
   ui.render();
   await ui.runEffects();
   for (const [id, value] of [["username", "FamilyPlayer"], ["password", "fixture-password"], ["confirm-password", "fixture-password"]]) {
@@ -1126,9 +1123,9 @@ test("invite setup with a regular email still creates a username and can sign in
   }
   await nodes(ui.render()).find((node) => node.type === "form").props.onSubmit(submit);
   assert.deepEqual({ ...profile }, { user_id: userId, username: "familyplayer" });
-  const continueButton = nodes(ui.render()).find((node) => node.props.children === "Continue to March Madness");
+  const continueButton = nodes(ui.render()).find((node) => node.props.children === "Continue to Zerona Games");
   await continueButton.props.onClick();
-  assert.deepEqual(redirects, ["/march-madness-selection"]);
+  assert.deepEqual(redirects, ["/bowl-game-selection"]);
   const { POST } = load("src/app/api/auth/login/route.ts", {
     "next/server": { NextResponse: Response },
     "@/lib/supabase-server": {
@@ -1298,22 +1295,6 @@ test("ZMM opens an unsaved first draft, saves it once, then updates it and adds 
   assert.equal(Object.keys(written[1].picks).length, 0);
 });
 
-test("March Madness uses /zmm while open entries and saved spreadsheet preferences still take priority", () => {
-  let startingScreen = "brackets";
-  const preference = load("src/lib/tournament-preference.ts", {
-    "./tournament-navigation": tournamentNavigation,
-  }, { window: { localStorage: { getItem: () => startingScreen } } });
-  const { tournamentDestination } = load("src/lib/tournament-lifecycle.ts", {
-    "./tournament-navigation": tournamentNavigation,
-    "./tournament-preference": preference,
-  });
-  assert.equal(tournamentDestination({ phase: "picks_open" }), "/march-madness-selection");
-  assert.equal(tournamentDestination({ phase: "final" }), "/zmm");
-  startingScreen = "spreadsheet";
-  assert.equal(tournamentDestination({ phase: "live" }), "/zmm/spreadsheet");
-  assert.equal(tournamentDestination({ phase: "picks_open" }), "/march-madness-selection");
-});
-
 test("starting screens are stored separately and Z-Bowl respects the spreadsheet lock", () => {
   const storage = new Map([["zmm:starting-screen", "spreadsheet"]]);
   const listeners = new Map();
@@ -1473,8 +1454,16 @@ test("Z-Bowl shows the return-to-picks links only before lock and preserves spre
   }
 });
 
-test("restoring a Bowl Games session follows its entry preference but keeps explicit picks links", async () => {
-  for (const [search, expected] of [["?game=bowl-games", "/z-bowl?start=1"], ["?game=bowl-games&view=picks", "/bowl-game-selection"]]) {
+test("sign-in restores the explicit tournament page before applying season-aware routing", async () => {
+  for (const [search, expected, seasonLookup = false] of [
+    ["?game=bowl-games", "/z-bowl?start=1"],
+    ["?game=bowl-games&view=picks", "/bowl-game-selection"],
+    ["?next=%2Fzmm%2Fhistory%3Fseason%3D2025", "/zmm/history?season=2025"],
+    ["?next=%2Fz-bowl%2Fspreadsheet%3Fseason%3D2025", "/z-bowl/spreadsheet?season=2025"],
+    ["?next=%2Fmarch-madness-selection", "/march-madness-selection"],
+    ["?next=%2F%2Fexample.test", "/bowl-game-selection", true],
+    ["", "/bowl-game-selection", true],
+  ]) {
     const routes = [];
     const ui = renderWithHooks("src/app/page.tsx", {
       "next/navigation": { useRouter: () => ({ replace: (path) => routes.push(path) }) },
@@ -1487,11 +1476,131 @@ test("restoring a Bowl Games session follows its entry preference but keeps expl
           from: () => ({ select() { return this; }, eq() { return this; }, maybeSingle: async () => ({ data: { user_id: userId } }) }),
         },
       },
-      "@/lib/tournament-lifecycle": {},
+      "@/lib/season-landing": {
+        getSeasonLandingDestination: async (_, id) => {
+          assert.equal(id, userId);
+          assert.ok(seasonLookup, "an explicit tournament address must skip the season lookup");
+          return "/bowl-game-selection";
+        },
+      },
     }, { window: { location: { search }, sessionStorage: { getItem: () => null, removeItem() {} }, setTimeout() {} } });
     ui.render();
     await ui.runEffects();
     assert.deepEqual(routes, [expected]);
+  }
+});
+
+test("season landing uses the earliest open deadline, then live play, then the last sport", () => {
+  const { selectLandingSport } = loadSeasonLanding({});
+  const state = (phase, deadline = Infinity) => ({ phase, deadline });
+  assert.equal(selectLandingSport(state("final"), state("picks_open", 10), null), "bowl-games");
+  assert.equal(selectLandingSport(state("live"), state("picks_open", 10), "march-madness"), "bowl-games");
+  assert.equal(selectLandingSport(state("picks_open", 20), state("picks_open", 10), "march-madness"), "bowl-games");
+  assert.equal(selectLandingSport(state("picks_open", 10), state("picks_open", 20), "bowl-games"), "march-madness");
+  assert.equal(selectLandingSport(state("picks_open", 10), state("picks_open", 10), "bowl-games"), "bowl-games");
+  assert.equal(selectLandingSport(state("final"), state("live"), "march-madness"), "bowl-games");
+  assert.equal(selectLandingSport(state("live"), state("final"), "bowl-games"), "march-madness");
+  assert.equal(selectLandingSport(state("live"), state("live"), "bowl-games"), "bowl-games");
+  assert.equal(selectLandingSport(state("final"), state("final"), "bowl-games"), "bowl-games");
+  assert.equal(selectLandingSport(null, state("final"), null), "march-madness");
+});
+
+function loadSeasonLanding({ getTournamentLifecycle, getLastVisitedTournamentSport, getTournamentStartingPath, bowlSeasonGames }, globals = {}) {
+  return load("src/lib/season-landing.ts", {
+    "../app/bracket/bracket-utils": bracketRules,
+    "../app/bowl-games/bowl-games-data": { bowlSeasonGames },
+    "./tournament-lifecycle": { getTournamentLifecycle },
+    "./tournament-navigation": tournamentNavigation,
+    "./tournament-preference": { getLastVisitedTournamentSport, getTournamentStartingPath },
+    "./zbowl": bowlRules,
+  }, globals);
+}
+
+test("home routing validates each saved bracket and never opens the current spreadsheet before cutoff", async () => {
+  const now = Date.parse("2026-12-09T12:00:00Z");
+  const iso = (time) => new Date(time).toISOString();
+  const bowlGame = { game_key: "bowl", round_number: 0, sort_order: 1, status: "scheduled",
+    top_team: { id: "home", name: "Home" }, bottom_team: { id: "away", name: "Away" } };
+  const validBowl = { picks: { bowl: "away" }, tiebreaker_total: 0 };
+  const pairs = [[1,16],[8,9],[5,12],[4,13],[6,11],[3,14],[7,10],[2,15]];
+  const regions = ["east", "west", "south", "midwest"];
+  const pairing = { season_year: 2027, left_top_region: "east", left_bottom_region: "south",
+    right_top_region: "west", right_bottom_region: "midwest" };
+  const zmmGames = regions.flatMap((region) => pairs.map(([home, away]) => ({
+    round_code: "ROUND_OF_64", region, home_team_id: region + home, away_team_id: region + away,
+    starts_at: "2027-03-18T16:15:00Z",
+    home_team_name: region + home, away_team_name: region + away, home_team_seed: home, away_team_seed: away,
+  })));
+  const zmmModel = bracketRules.buildTournamentModel(zmmGames, 2027, pairing);
+  const full = {};
+  for (let round = 1; round <= 6; round++) {
+    const tree = bracketRules.deriveBracket(zmmModel, full);
+    const options = Object.values(tree.regions).flatMap((region) => [
+      ...region.roundOf64, ...region.roundOf32, ...region.sweet16, ...region.elite8,
+    ]).concat(tree.finalFour, tree.championship);
+    for (const game of options.filter((game) => game.roundNumber === round)) full[game.id] = game.options[0].id;
+  }
+  assert.equal(Object.keys(full).length, 63);
+  const validZmm = { picks: full, tiebreaker_total: 145 };
+  for (const [zmmPhase, bowlPhase, saved, expected] of [
+    ["final", "open", [], "/bowl-game-selection"],
+    ["final", "open", [validBowl], "/z-bowl"],
+    ["final", "open", [validBowl, { ...validBowl, tiebreaker_total: null }], "/bowl-game-selection"],
+    ["final", "open", [{ ...validBowl, picks: { bowl: "invalid-team" } }], "/bowl-game-selection"],
+    ["picks_open", "final", [validZmm], "/zmm"],
+    ["picks_open", "final", [{ ...validZmm, picks: { ...full, championship: "team:invalid" } }], "/march-madness-selection"],
+    ["picks_open", "final", [], "/march-madness-selection"],
+    ["final", "live", [], "/z-bowl/spreadsheet"],
+    ["live", "final", [], "/zmm/spreadsheet"],
+    ["final", "final", [], "/z-bowl/spreadsheet"],
+  ]) {
+    const { getSeasonLandingDestination } = loadSeasonLanding({
+      getTournamentLifecycle: async () => ({ phase: zmmPhase, seasonYear: 2027, entryDeadline: iso(now + 500) }),
+      bowlSeasonGames: async (_, key) => { assert.equal(key, "official"); return { data: [bowlGame] }; },
+      getLastVisitedTournamentSport: () => "bowl-games",
+      getTournamentStartingPath: (sport, spreadsheet) =>
+        (sport === "bowl-games" ? "/z-bowl" : "/zmm") + (spreadsheet ? "/spreadsheet" : ""),
+    }, { Date: class extends Date { static now() { return now; } } });
+    const loads = [];
+    const client = {
+      from(table) {
+        loads.push(table);
+        const filters = new Map();
+        const rows = {
+          zbowl_seasons: { season_key: "official", entries_lock_at: iso(now + (bowlPhase === "open" ? 1000 : -1000)) },
+          zbowl_games: { status: bowlPhase === "final" ? "final" : "scheduled" },
+          brackets: saved, zbowl_entries: saved, espn_games: zmmGames, tournament_region_pairings: pairing,
+        }[table];
+        function result() {
+          if (table === "zbowl_seasons") {
+            assert.equal(filters.get("is_practice"), false);
+            assert.equal(filters.get("published"), true);
+          }
+          if (table === "brackets" || table === "zbowl_entries") assert.equal(filters.get("user_id"), userId);
+          return { data: rows };
+        }
+        return {
+          select() { return this; }, order() { return this; }, limit() { return this; }, in() { return this; },
+          eq(key, value) { filters.set(key, value); return this; },
+          maybeSingle: async () => result(), then: (resolve) => resolve(result()),
+        };
+      },
+    };
+    assert.equal(await getSeasonLandingDestination(client, userId), expected, zmmPhase + "/" + bowlPhase);
+    if (zmmPhase !== "picks_open" && bowlPhase !== "open") {
+      assert.ok(!loads.includes("brackets") && !loads.includes("zbowl_entries"));
+    }
+  }
+});
+
+test("tournament sign-in return paths only accept local routes and validated season years", () => {
+  const { safeTournamentReturnPath, tournamentReturnHref } = authNavigation;
+  assert.equal(tournamentReturnHref("/", "/z-bowl/spreadsheet?season=2025"), "/?next=%2Fz-bowl%2Fspreadsheet%3Fseason%3D2025");
+  assert.equal(safeTournamentReturnPath("/zmm/history?season=2025&unknown=ignored"), "/zmm/history?season=2025");
+  assert.equal(safeTournamentReturnPath("/zmm/history?season=not-a-year"), "/zmm/history");
+  assert.equal(safeTournamentReturnPath("/z-bowl?start=1"), "/z-bowl?start=1");
+  for (const path of ["//example.test", "/\\example.test", "javascript:alert(1)", "https://example.test/zmm", "/api/auth/login", "/z-bowl/../"]) {
+    assert.equal(safeTournamentReturnPath(path), null, path);
   }
 });
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { ZmmHeaderBrand } from "@/components/game-branding";
+import { tournamentReturnHref } from "@/lib/auth-navigation";
 import { GameLoadingScreen } from "@/components/game-loading-screen";
 import { LiveRefreshButton, LiveUpdateStatus } from "@/components/live-update-status";
 import { getCommissionerHref, getMarchMadnessHistoryPath, getMarchMadnessSpreadsheetPath, MARCH_MADNESS_PATH, MARCH_MADNESS_PICKS_PATH } from "@/lib/tournament-navigation";
@@ -173,7 +174,7 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
 
     const { data: userData } = await client.auth.getUser();
     if (!userData.user) {
-      router.replace("/");
+      router.replace(tournamentReturnHref("/", getMarchMadnessSpreadsheetPath(requestedSeasonYear)));
       return false;
     }
 
@@ -363,7 +364,7 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
       (candidate) => candidate.user_id === userData.user.id,
     );
     if (!currentProfile) {
-      router.replace("/accept-invite");
+      router.replace(tournamentReturnHref("/accept-invite", getMarchMadnessSpreadsheetPath(requestedSeasonYear)));
       return false;
     }
 

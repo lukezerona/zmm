@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { BOWL_GAMES_PATH, MARCH_MADNESS_PATH } from "@/lib/tournament-navigation";
-import { getBowlStartingEntryPath, getTournamentStartingPath, subscribeToTournamentStartingScreen } from "@/lib/tournament-preference";
+import { getBowlStartingEntryPath, getTournamentStartingPath, rememberTournamentSport, subscribeToTournamentStartingScreen } from "@/lib/tournament-preference";
 import styles from "./game-branding.module.css";
 
 const headerLogos = {
@@ -58,6 +58,7 @@ export function GameHeaderBrand({
 }: HeaderBrandProps & { activeGame: GameId }) {
   const isBowl = activeGame === "bowl-games";
   const { alt, ...image } = headerLogos[activeGame];
+  useEffect(() => rememberTournamentSport(activeGame), [activeGame]);
 
   return (
     <div className={[styles.brand, className].filter(Boolean).join(" ")} data-game={activeGame}>

@@ -1,6 +1,7 @@
 "use client";
 
 import { ZmmHeaderBrand } from "@/components/game-branding";
+import { tournamentReturnHref } from "@/lib/auth-navigation";
 import { formatEntryCountdown } from "@/lib/entry-countdown";
 import { getCommissionerHref, MARCH_MADNESS_HISTORY_PATH, MARCH_MADNESS_PATH, MARCH_MADNESS_PICKS_PATH } from "@/lib/tournament-navigation";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -174,7 +175,7 @@ export default function BracketPage() {
 
       const { data: userData } = await client.auth.getUser();
       if (!userData.user) {
-        router.replace("/");
+        router.replace(tournamentReturnHref("/", MARCH_MADNESS_PICKS_PATH));
         return;
       }
 
@@ -253,7 +254,7 @@ export default function BracketPage() {
 
       const profile = profileResult.data as Profile | null;
       if (profileResult.error || !profile) {
-        router.replace("/accept-invite");
+        router.replace(tournamentReturnHref("/accept-invite", MARCH_MADNESS_PICKS_PATH));
         return;
       }
 
