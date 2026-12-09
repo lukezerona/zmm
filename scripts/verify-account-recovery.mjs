@@ -1346,7 +1346,7 @@ test("Z-Bowl shows the return-to-picks links only before lock and preserves spre
   const rules = bowlRules;
   const now = Date.parse("2026-12-07T12:00:00Z");
   const archived = { season_key: "archive", season_year: 2025, entries_lock_at: "2025-12-15T17:00:00Z" };
-  for (const { view = "spreadsheet", locked, requestedSeasonYear, shouldRedirect, unavailable, mobile = false } of [
+  for (const { view = "spreadsheet", locked, requestedSeasonYear, shouldRedirect, unavailable, mobile = false, noCurrent = false } of [
     { view: "central", locked: false },
     { view: "central", locked: true },
     { view: "central", locked: false, mobile: true },
@@ -1356,6 +1356,8 @@ test("Z-Bowl shows the return-to-picks links only before lock and preserves spre
     { locked: false, requestedSeasonYear: null, shouldRedirect: true },
     { locked: true, requestedSeasonYear: null, shouldRedirect: false },
     { locked: false, requestedSeasonYear: 2025, shouldRedirect: false },
+    { locked: true, requestedSeasonYear: 2025 },
+    { requestedSeasonYear: 2025, noCurrent: true },
     { locked: false, requestedSeasonYear: 2024, shouldRedirect: false, unavailable: true },
   ]) {
     const current = { season_key: "current", season_year: 2026, entries_lock_at: locked
@@ -1380,7 +1382,7 @@ test("Z-Bowl shows the return-to-picks links only before lock and preserves spre
       "@/lib/tournament-preference": {},
       "@/lib/zbowl": rules,
       "./bowl-games-data": {
-        currentBowlSeason: async () => ({ data: current }),
+        currentBowlSeason: async () => ({ data: noCurrent ? null : current }),
         archivedBowlSeasons: async () => [archived],
         bowlSeasonGames: async (_, seasonKey) => {
           loadedSchedules.push(seasonKey);
@@ -1460,7 +1462,14 @@ test("Z-Bowl shows the return-to-picks links only before lock and preserves spre
       assert.ok(!elements.some(({ type }) => type === "bowl-spreadsheet"));
       assert.deepEqual(loadedSchedules, []);
     }
-    else assert.equal(nodes(screen).find(({ type }) => type === "bowl-spreadsheet")?.props.season.season_year, requestedSeasonYear ?? 2026);
+    else {
+      const sheet = nodes(screen).find(({ type }) => type === "bowl-spreadsheet");
+      assert.equal(sheet?.props.season.season_year, requestedSeasonYear ?? 2026);
+      if (requestedSeasonYear === 2025) {
+        assert.equal(sheet.props.backToCurrentHref, noCurrent ? null : locked ? "/z-bowl/spreadsheet" : "/z-bowl");
+        assert.ok(loadedSchedules.every((key) => key === "archive"));
+      }
+    }
   }
 });
 

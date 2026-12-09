@@ -77,7 +77,7 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [archives, setArchives] = useState<ZBowlSeason[]>([]);
-  const [currentSpreadsheetAvailable, setCurrentSpreadsheetAvailable] = useState(false);
+  const [backToCurrentHref, setBackToCurrentHref] = useState<string | null>(null);
   const [historyPicksDeadline, setHistoryPicksDeadline] = useState<string | null>(null);
   const [selected, setSelected] = useState(master);
   const [showPrintOptions, setShowPrintOptions] = useState(false);
@@ -185,7 +185,11 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
       selectSeason(isArchive ? archived : current.data ? [current.data] : []);
       setArchives(archived);
       const currentLocked = Boolean(current.data && isZBowlLocked(current.data, Date.now()));
-      setCurrentSpreadsheetAvailable(currentLocked);
+      if (requiresExactSeason) {
+        setBackToCurrentHref(!current.error && current.data
+          ? (currentLocked ? getBowlSpreadsheetPath() : BOWL_GAMES_PATH)
+          : null);
+      }
       setHistoryPicksDeadline(isHistory && !currentLocked ? current.data?.entries_lock_at ?? null : null);
       setLoading(false);
       if (!isArchive) {
@@ -405,7 +409,7 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
           </section>
         ) : !active ? <GameLoadingScreen game="bowl-games" /> : (
           <BowlGamesSpreadsheet key={season.season_key} season={season} games={active.games} standings={standings} rows={rows}
-            archives={archives} isArchive={isArchive} currentSpreadsheetAvailable={currentSpreadsheetAvailable}
+            archives={archives} isArchive={isArchive} backToCurrentHref={backToCurrentHref}
             lastUpdated={active.updatedAt} liveUpdateState={liveUpdateState} onRefresh={refreshStandings} />
         )}
       </main>

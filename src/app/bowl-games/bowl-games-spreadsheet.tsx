@@ -36,10 +36,10 @@ function SheetMetrics({ points, max, tiebreaker }: { points: number; max: number
   </>;
 }
 
-export function BowlGamesSpreadsheet({ season, games, standings, rows, archives, isArchive, currentSpreadsheetAvailable,
+export function BowlGamesSpreadsheet({ season, games, standings, rows, archives, isArchive, backToCurrentHref,
   lastUpdated, liveUpdateState, onRefresh }: {
   season: ZBowlSeason; games: ZBowlGame[]; standings: ZBowlStandings; rows: Row[];
-  archives: ZBowlSeason[]; isArchive: boolean; currentSpreadsheetAvailable: boolean;
+  archives: ZBowlSeason[]; isArchive: boolean; backToCurrentHref: string | null;
   lastUpdated: Date; liveUpdateState: LiveUpdateState; onRefresh: () => Promise<void>;
 }) {
   const refreshing = liveUpdateState === "updating";
@@ -133,8 +133,8 @@ export function BowlGamesSpreadsheet({ season, games, standings, rows, archives,
           <h2>{isArchive ? `${season.season_year} Family Spreadsheet` : "Family Spreadsheet"}</h2>
         </div>
         <div className={styles.toolbarRight}>
-          {isArchive && (currentSpreadsheetAvailable ? (
-            <Link className={styles.rainManButton} href={getBowlSpreadsheetPath()}><Trophy size={14} aria-hidden="true" /> Back to current</Link>
+          {isArchive && (backToCurrentHref ? (
+            <Link className={styles.rainManButton} href={backToCurrentHref}><Trophy size={14} aria-hidden="true" /> Back to current</Link>
           ) : <button type="button" className={styles.rainManButton} disabled title="The current spreadsheet opens after entries lock."><Trophy size={14} aria-hidden="true" /> Back to current</button>)}
           {isArchive && <label className={styles.archiveYearPicker}>
             <span>Season</span>

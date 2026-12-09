@@ -152,7 +152,7 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
     null,
   );
   const [historyYears, setHistoryYears] = useState<number[]>([]);
-  const [currentSpreadsheetAvailable, setCurrentSpreadsheetAvailable] = useState(false);
+  const [backToCurrentHref, setBackToCurrentHref] = useState<string | null>(null);
   const [rainManEnabled, setRainManEnabled] = useState(false);
   const [rainManSelections, setRainManSelections] = useState<PickMap>({});
   const [rainManSourceId, setRainManSourceId] = useState("");
@@ -243,10 +243,12 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
       if (mountedRef.current) {
         setHistorySeasonYear(requestedSeasonYear);
         setHistoryYears(archivedYears);
-        setCurrentSpreadsheetAvailable(
-          archiveLifecycle.phase !== "picks_open" &&
-            archiveLifecycle.seasonYear !== null &&
-            archiveLifecycle.fieldReady,
+        setBackToCurrentHref(
+          archiveLifecycle.phase === "picks_open"
+            ? MARCH_MADNESS_PATH
+            : archiveLifecycle.seasonYear !== null && archiveLifecycle.fieldReady
+              ? getMarchMadnessSpreadsheetPath()
+              : null,
         );
       }
     } else {
@@ -837,10 +839,10 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
           </div>
           <div className={styles.toolbarRight}>
             {historySeasonYear !== null && (
-              currentSpreadsheetAvailable ? (
+              backToCurrentHref ? (
                 <a
                   className={styles.rainManButton}
-                  href={getMarchMadnessSpreadsheetPath()}
+                  href={backToCurrentHref}
                 >
                   <Trophy size={14} aria-hidden="true" />
                   Back to current
