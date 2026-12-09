@@ -362,7 +362,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: 24px;
-  padding: 24px 0 30px;
+  padding: 12px 0 30px;
   scroll-margin-top: 90px;
 }
 

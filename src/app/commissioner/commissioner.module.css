@@ -123,7 +123,7 @@
   align-items: end;
   justify-content: space-between;
   gap: 20px;
-  padding: 22px 0 24px;
+  padding: 10px 0 24px;
 }
 
 .hero span {
@@ -882,7 +882,7 @@
 
   .hero {
     align-items: start;
-    padding-top: 14px;
+    padding-top: 8px;
   }
 
   .hero p {
