@@ -1121,6 +1121,26 @@ test("invite setup preserves a requested sport and still creates a usable userna
   for (const [id, value] of [["username", "FamilyPlayer"], ["password", "fixture-password"], ["confirm-password", "fixture-password"]]) {
     nodes(ui.render()).find((node) => node.props.id === id).props.onChange({ target: { value } });
   }
+  const inviteField = (id) => nodes(ui.render()).find((node) => node.type === "input" && node.props.id === id).props;
+  const visibilityButton = (id) => nodes(ui.render()).find((node) => node.type === "button" && node.props["aria-controls"] === id).props;
+  const hint = nodes(ui.render()).find((node) => node.props.id === inviteField("password")["aria-describedby"]);
+  assert.equal(hint.props.children.join(""), "At least 6 characters.");
+  assert.equal(inviteField("password").minLength, 6);
+  assert.equal(inviteField("confirm-password").minLength, 6);
+  for (const id of ["password", "confirm-password"]) {
+    const otherField = id === "password" ? "confirm-password" : "password";
+    assert.equal(inviteField(id).type, "password");
+    assert.equal(visibilityButton(id).type, "button");
+    assert.match(visibilityButton(id)["aria-label"], /^Show /);
+    visibilityButton(id).onClick();
+    assert.equal(inviteField(id).type, "text");
+    assert.equal(inviteField(id).value, "fixture-password");
+    assert.equal(inviteField(otherField).type, "password");
+    assert.match(visibilityButton(id)["aria-label"], /^Hide /);
+    visibilityButton(id).onClick();
+    assert.equal(inviteField(id).type, "password");
+  }
+  assert.equal(savedPassword, undefined);
   await nodes(ui.render()).find((node) => node.type === "form").props.onSubmit(submit);
   assert.deepEqual({ ...profile }, { user_id: userId, username: "familyplayer" });
   const continueButton = nodes(ui.render()).find((node) => node.props.children === "Continue to Zerona Games");

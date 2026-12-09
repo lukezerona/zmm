@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   CheckCircle2,
+  Eye,
+  EyeOff,
   LoaderCircle,
   LockKeyhole,
   UserRound,
@@ -15,6 +17,7 @@ import { supabase } from "@/lib/supabase";
 import styles from "./invite.module.css";
 
 const usernamePattern = /^[a-z0-9][a-z0-9_.-]{2,23}$/;
+const minimumPasswordLength = 6;
 
 export default function AcceptInvitePage() {
   const router = useRouter();
@@ -22,6 +25,8 @@ export default function AcceptInvitePage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [passwordSaved, setPasswordSaved] = useState(false);
   const [checking, setChecking] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -95,8 +100,8 @@ export default function AcceptInvitePage() {
       setMessage("Use 3–24 letters, numbers, periods, dashes, or underscores for your username.");
       return;
     }
-    if (password.length < 6) {
-      setMessage("Use a password with at least 6 characters.");
+    if (password.length < minimumPasswordLength) {
+      setMessage(`Use a password with at least ${minimumPasswordLength} characters.`);
       return;
     }
     if (password !== confirmPassword) {
@@ -211,29 +216,52 @@ export default function AcceptInvitePage() {
                 <input
                   id="password"
                   name="password"
-                  type="password"
+                  type={showPassword ? "text" : "password"}
                   autoComplete="new-password"
+                  aria-describedby="password-hint"
                   value={password}
                   onChange={(event) => {
                     setPassword(event.target.value);
                     setPasswordSaved(false);
                   }}
-                  minLength={6}
+                  minLength={minimumPasswordLength}
                   required
                 />
+                <button
+                  type="button"
+                  className={styles.passwordToggle}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-controls="password"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                >
+                  {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                </button>
               </div>
+              <span id="password-hint" className={styles.hint}>At least {minimumPasswordLength} characters.</span>
 
               <label htmlFor="confirm-password">Confirm password</label>
-              <input
-                id="confirm-password"
-                name="confirmPassword"
-                type="password"
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                minLength={6}
-                required
-              />
+              <div className={styles.inputWrap}>
+                <LockKeyhole size={17} aria-hidden="true" />
+                <input
+                  id="confirm-password"
+                  name="confirmPassword"
+                  type={showConfirmPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  minLength={minimumPasswordLength}
+                  required
+                />
+                <button
+                  type="button"
+                  className={styles.passwordToggle}
+                  aria-label={showConfirmPassword ? "Hide password confirmation" : "Show password confirmation"}
+                  aria-controls="confirm-password"
+                  onClick={() => setShowConfirmPassword((visible) => !visible)}
+                >
+                  {showConfirmPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                </button>
+              </div>
 
               {message && <span className={styles.message} role="alert">{message}</span>}
 

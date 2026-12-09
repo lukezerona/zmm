@@ -152,6 +152,30 @@
   cursor: not-allowed;
 }
 
+.card .passwordToggle {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  margin: 0 -11px 0 0;
+  padding: 0;
+  color: #8298a7;
+  background: transparent;
+}
+
+.passwordToggle svg {
+  color: currentColor;
+}
+
+.card .passwordToggle:hover,
+.card .passwordToggle:focus-visible {
+  color: #c3d8e6;
+}
+
+.passwordToggle:focus-visible {
+  outline: 2px solid #37baff;
+  outline-offset: -3px;
+}
+
 .card .backButton {
   width: max-content;
   height: auto;
