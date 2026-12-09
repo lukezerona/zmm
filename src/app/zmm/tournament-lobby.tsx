@@ -17,6 +17,7 @@ import type {
   PoolProfile,
   TournamentEntry,
 } from "./tournament-types";
+import { OverflowName } from "./overflow-name";
 import styles from "./march-madness.module.css";
 
 const TOTAL_PICKS = 63;
@@ -152,17 +153,17 @@ export function TournamentLobby({
                   <li
                     className={isCurrentUser ? styles.currentRosterEntry : ""}
                     key={entry.bracket_id}
+                    aria-description={isCurrentUser ? "Your bracket" : undefined}
                   >
                     <div className={styles.rosterAvatar} aria-hidden="true">
                       {entry.display_name.slice(0, 1).toUpperCase()}
                     </div>
                     <div>
-                      <strong>{entry.display_name}</strong>
+                      <strong><OverflowName text={entry.display_name} revealOnPress /></strong>
                       {entry.owner_user_id && <span>
-                        @{usernameByUserId.get(entry.owner_user_id) ?? "family"}
+                        <OverflowName text={`@${usernameByUserId.get(entry.owner_user_id) ?? "family"}`} revealOnPress />
                       </span>}
                     </div>
-                    {isCurrentUser && <small>Your family</small>}
                   </li>
                 );
               })}

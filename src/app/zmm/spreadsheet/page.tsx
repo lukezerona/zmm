@@ -1056,16 +1056,17 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
                     className={`${styles.participant} ${styles.masterParticipant}`}
                   >
                     <strong>Master</strong>
-                    <span>
-                      {rainManActive ? "Rain Man scenario" : "Official results"}
-                    </span>
+                    <div className={styles.mobileParticipantRank}>
+                      <Trophy className={styles.masterRank} size={12} aria-hidden="true" />
+                    </div>
+                    {rainManActive && <span>Rain Man scenario</span>}
                     <div className={styles.mobileParticipantStats}>
-                      <span>
-                        Points <b>{masterScore.points}</b>
-                      </span>
                       <span>
                         Max{" "}
                         <b>{masterScore.points + masterScore.pointsLeft}</b>
+                      </span>
+                      <span>
+                        Points <b>{masterScore.points}</b>
                       </span>
                       <span className={styles.mobileTiebreakStat}>
                         Tiebreak{" "}
@@ -1209,6 +1210,7 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
                 return (
                   <tr
                     className={isCurrentUser ? styles.currentUserRow : undefined}
+                    aria-description={isCurrentUser ? "Your bracket" : undefined}
                     key={row.bracketId}
                   >
                     <td
@@ -1238,33 +1240,25 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
                                 : "Load this bracket’s picks"}
                               onClick={() => toggleRainManBracket(row.bracketId)}
                             >
-                              {isMobile ? row.displayName : <OverflowName text={row.displayName} tabStop={false} />}
+                              <OverflowName text={row.displayName} autoScrollOnMobile tabStop={false} />
                             </button>
-                          ) : isMobile ? (
-                            <span className={styles.participantDisplayName}>{row.displayName}</span>
                           ) : (
-                            <OverflowName text={row.displayName} />
-                          )}
-                          {isCurrentUser && (
-                            <span className={styles.youBadge}>You</span>
+                            <OverflowName text={row.displayName} revealOnPress={isMobile} />
                           )}
                         </strong>
+                        <div className={styles.mobileParticipantRank}>
+                          <span className={styles.mobileRankLabel}>Rank</span>
+                          {podiumPlace ? (
+                            <b className={styles.podiumRank} data-place={podiumPlace}>
+                              <RankIcon size={10} aria-hidden="true" />
+                              #{row.rank}
+                            </b>
+                          ) : <b>#{row.rank}</b>}
+                        </div>
                         {row.username && (
-                          <span>{isMobile ? `@${row.username}` : <OverflowName text={`@${row.username}`} />}</span>
+                          <span><OverflowName text={`@${row.username}`} revealOnPress={isMobile} /></span>
                         )}
                         <div className={styles.mobileParticipantStats}>
-                          <span>
-                            Rank{" "}
-                            {podiumPlace ? (
-                              <b className={styles.podiumRank} data-place={podiumPlace}>
-                                <RankIcon size={10} aria-hidden="true" />
-                                #{row.rank}
-                              </b>
-                            ) : <b>#{row.rank}</b>}
-                          </span>
-                          <span>
-                            Points <b>{row.points}</b>
-                          </span>
                           <span>
                             Max{" "}
                             <b>
@@ -1272,6 +1266,9 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
                             </b>
                           </span>
                           <span>
+                            Points <b>{row.points}</b>
+                          </span>
+                          <span className={styles.mobileTiebreakStat}>
                             Tiebreak <b>{row.tiebreaker ?? "\u2014"}</b>
                           </span>
                         </div>

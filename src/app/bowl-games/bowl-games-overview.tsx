@@ -427,11 +427,17 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
                     <select aria-label="Bracket to view"
                       title={!standings.locked ? "Participant brackets are hidden until entries lock" : undefined}
                       disabled={!standings.locked || rows.length === 0} value={selectedId}
+                      data-owned-bracket={rows.some((row) => row.id === selectedId && row.isMine) || undefined}
                       onChange={(event) => setSelected(event.target.value)}>
                       <option value={master}>Master bracket</option>
                       {standings.locked && rows.length > 0 && (
                         <optgroup label="Family brackets">
-                          {rows.map((row) => <option key={row.id} value={row.id}>{row.displayName}{row.isMine ? " (You)" : ""}</option>)}
+                          {rows.map((row) => (
+                            <option key={row.id} value={row.id} data-owned-bracket={row.isMine || undefined}
+                              aria-label={row.isMine ? `${row.displayName}, your bracket` : undefined}>
+                              {row.displayName}
+                            </option>
+                          ))}
                         </optgroup>
                       )}
                     </select>

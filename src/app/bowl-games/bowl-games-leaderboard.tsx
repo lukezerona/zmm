@@ -29,13 +29,12 @@ function EntryIdentity({ row, active, locked, onSelect, showPaymentStatus, viewe
           <button className={`${styles.entryName} ${paymentClass}`} type="button"
             aria-label={`View ${row.displayName}’s bracket${paymentDue ? ", payment due" : ""}`}
             aria-pressed={active} onClick={() => onSelect(row.id)}>
-            <OverflowName text={row.displayName} tabStop={false} />
+            <OverflowName text={row.displayName} autoScrollOnMobile tabStop={false} />
           </button>
-        ) : <OverflowName text={row.displayName} />}
+        ) : <OverflowName text={row.displayName} revealOnPress />}
         {!locked && paymentDue && <span className={styles.paymentStatusText}>Payment due</span>}
-        {row.isMine && <span className={zmm.youBadge}>You</span>}
       </strong>
-      {username && <span className={zmm.username}><OverflowName text={`@${username}`} /></span>}
+      {username && <span className={zmm.username}><OverflowName text={`@${username}`} revealOnPress /></span>}
     </>
   );
 }
@@ -147,6 +146,7 @@ export function BowlGamesLeaderboard({
               const active = locked && row.id === selected;
               return (
                 <li key={row.id} data-active={active || undefined}
+                  aria-description={row.isMine ? "Your bracket" : undefined}
                   className={`${zmm.leaderboardEntry} ${row.isMine ? zmm.currentPlayerEntry : ""}`}>
                   <div className={zmm.leaderboardEntryHeading}>
                     <LeaderboardRank rank={row.rank} className={zmm.rank} />
@@ -182,7 +182,8 @@ export function BowlGamesLeaderboard({
                 {rows.map((row) => {
                   const active = locked && row.id === selected;
                   return (
-                    <tr key={row.id} className={row.isMine ? zmm.currentPlayerRow : undefined} data-active={active || undefined}>
+                    <tr key={row.id} className={row.isMine ? zmm.currentPlayerRow : undefined}
+                      data-active={active || undefined} aria-description={row.isMine ? "Your bracket" : undefined}>
                       <td><LeaderboardRank rank={row.rank} className={zmm.rank} /></td>
                       <td className={zmm.playerTableIdentity}><EntryIdentity {...{ row, active, locked, onSelect, showPaymentStatus, viewerUsername }} /></td>
                       <td className={zmm.tablePoints}>{row.points}</td>

@@ -85,9 +85,7 @@ export function TournamentBracketViewer({
   const selectedBracketName =
     selectedValue === MASTER_VALUE
       ? "Master tournament results"
-      : `${selectedBracket?.display_name ?? "Unknown player"}${
-          selectedBracket?.user_id === currentUserId ? " (You)" : ""
-        }`;
+      : selectedBracket?.display_name ?? "Unknown player";
   const printableBracket =
     selectedValue === MASTER_VALUE
       ? masterPrintableBracket
@@ -139,6 +137,7 @@ export function TournamentBracketViewer({
             <span>Choose a bracket</span>
             <select
               value={selectedValue}
+              data-owned-bracket={selectedBracket?.user_id === currentUserId || undefined}
               onChange={(event) => {
                 const value = event.target.value;
                 onSelectBracket(value === MASTER_VALUE ? null : value);
@@ -154,13 +153,15 @@ export function TournamentBracketViewer({
               {!masterOnly && (
                 <optgroup label="Family brackets">
                   {orderedBrackets.map((savedBracket) => {
+                    const isOwned = savedBracket.user_id === currentUserId;
                     return (
                       <option
                         value={savedBracket.id}
                         key={savedBracket.id}
+                        data-owned-bracket={isOwned || undefined}
+                        aria-label={isOwned ? `${savedBracket.display_name}, your bracket` : undefined}
                       >
                         {savedBracket.display_name}
-                        {savedBracket.user_id === currentUserId ? " (You)" : ""}
                       </option>
                     );
                   })}

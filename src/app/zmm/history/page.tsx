@@ -35,6 +35,7 @@ import {
   TournamentGame,
 } from "../tournament-types";
 import { buildLeaderboard } from "../tournament-utils";
+import { useMobileTournamentSwipe } from "../use-mobile-tournament-swipe";
 import { useMobileTournamentViewport } from "../use-mobile-tournament-viewport";
 import { TournamentViewSwitcher } from "../view-switcher";
 import styles from "../march-madness.module.css";
@@ -56,7 +57,11 @@ type ChampionshipSeason = {
   season_year: number;
   completed: boolean;
 };
-type MobileHistoryView = "bracket" | "leaderboard";
+const MOBILE_HISTORY_TABS = [
+  ["bracket", "Bracket"],
+  ["leaderboard", "Leaderboard"],
+] as const;
+type MobileHistoryView = (typeof MOBILE_HISTORY_TABS)[number][0];
 
 function pickMap(value: unknown): PickMap {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
@@ -71,6 +76,7 @@ export default function HistoryPage() {
   const router = useRouter();
   const isMobileTournamentViewport = useMobileTournamentViewport();
   const mountedRef = useRef(true);
+  const mobileBracketTabRef = useRef<HTMLButtonElement>(null);
   const [userId, setUserId] = useState("");
   const [isCommissioner, setIsCommissioner] = useState(false);
   const [profile, setProfile] = useState<PoolProfile | null>(null);
@@ -88,6 +94,17 @@ export default function HistoryPage() {
   const [error, setError] = useState("");
   const [mobileHistoryView, setMobileHistoryView] =
     useState<MobileHistoryView>("bracket");
+  const {
+    workspaceRef: mobileWorkspaceRef,
+    tabBarRef: mobileTabBarRef,
+    handlers: mobileSwipeHandlers,
+    resetSwipe: resetMobileSwipe,
+  } = useMobileTournamentSwipe({
+    tabs: MOBILE_HISTORY_TABS,
+    activeView: mobileHistoryView,
+    onSwipe: setMobileHistoryView,
+    keepWorkspacePosition: true,
+  });
 
   const loadSeason = useCallback(async (seasonYear: number) => {
     const client = supabase;
@@ -294,6 +311,7 @@ export default function HistoryPage() {
   }
 
   async function chooseYear(year: number) {
+    resetMobileSwipe();
     setLoadingSeason(true);
     const loaded = await loadSeason(year);
     if (loaded) {
@@ -303,12 +321,19 @@ export default function HistoryPage() {
   }
 
   function showMobileHistoryView(view: MobileHistoryView) {
+    resetMobileSwipe();
     setMobileHistoryView(view);
     window.requestAnimationFrame(() => {
       document
         .getElementById("history-results")
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
+  }
+
+  function openMobileStandingBracket(bracketId: string) {
+    setSelectedBracketId(bracketId);
+    showMobileHistoryView("bracket");
+    mobileBracketTabRef.current?.focus({ preventScroll: true });
   }
 
   if (loading) {
@@ -377,16 +402,14 @@ export default function HistoryPage() {
         <nav
           className={`${styles.mobileTournamentTabs} ${styles.mobileHistoryTabs}`}
           aria-label="Tournament history sections"
+          ref={mobileTabBarRef}
+          {...mobileSwipeHandlers}
         >
-          {(
-            [
-              ["bracket", "Bracket"],
-              ["leaderboard", "Leaderboard"],
-            ] as const
-          ).map(([view, label]) => (
+          {MOBILE_HISTORY_TABS.map(([view, label]) => (
             <button
               type="button"
               key={view}
+              ref={view === "bracket" ? mobileBracketTabRef : undefined}
               className={
                 mobileHistoryView === view
                   ? styles.mobileTournamentTabActive
@@ -403,39 +426,55 @@ export default function HistoryPage() {
         </nav>
       )}
 
-      <section className={styles.historyHero} id="top">
-        <h1>Tournament history</h1>
-        <div className={styles.historyControls}>
-          <Link className={styles.historyAction} href={MARCH_MADNESS_PATH}>
-            <House size={17} aria-hidden="true" />
-            Back to current
-          </Link>
-          {historyYears.length > 0 && (
-            <label className={styles.historyYearPicker}>
-              <span>Season</span>
-              <select
-                value={selectedYear ?? ""}
-                onChange={(event) =>
-                  void chooseYear(Number(event.target.value))
-                }
-                disabled={loadingSeason}
-              >
-                {historyYears.map((year) => (
-                  <option value={year} key={year}>
-                    {year}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {createBracketAvailable && (
-            <Link className={styles.historyAction} href={MARCH_MADNESS_PICKS_PATH}>
-              <ArrowLeft size={17} aria-hidden="true" />
-              Back to create bracket
+      <div
+        className={styles.historySwipeHeader}
+        {...(isMobileTournamentViewport ? mobileSwipeHandlers : {})}
+      >
+        <section className={styles.historyHero} id="top">
+          <h1>Tournament history</h1>
+          <div className={styles.historyControls}>
+            <Link className={styles.historyAction} href={MARCH_MADNESS_PATH} draggable={!isMobileTournamentViewport}>
+              <House size={17} aria-hidden="true" />
+              Back to current
             </Link>
-          )}
-        </div>
-      </section>
+            {historyYears.length > 0 && (
+              <label className={styles.historyYearPicker}>
+                <span>Season</span>
+                <select
+                  value={selectedYear ?? ""}
+                  onChange={(event) =>
+                    void chooseYear(Number(event.target.value))
+                  }
+                  disabled={loadingSeason}
+                  data-tournament-swipe-select
+                >
+                  {historyYears.map((year) => (
+                    <option value={year} key={year}>
+                      {year}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {createBracketAvailable && (
+              <Link className={styles.historyAction} href={MARCH_MADNESS_PICKS_PATH} draggable={!isMobileTournamentViewport}>
+                <ArrowLeft size={17} aria-hidden="true" />
+                Back to create bracket
+              </Link>
+            )}
+          </div>
+        </section>
+
+        {historyYears.length > 0 && !loadingSeason && model && selectedYear !== null && (
+          <TournamentHistorySummary
+            seasonYear={selectedYear}
+            champion={champion}
+            championshipScore={championshipScore}
+            bracketCount={brackets.length}
+            poolWinner={leaderboard.rows[0]?.displayName ?? "—"}
+          />
+        )}
+      </div>
 
       {historyYears.length === 0 ? (
         <section className={styles.historyEmpty}>
@@ -455,17 +494,11 @@ export default function HistoryPage() {
         </section>
       ) : (
         <>
-          <TournamentHistorySummary
-            seasonYear={selectedYear}
-            champion={champion}
-            championshipScore={championshipScore}
-            bracketCount={brackets.length}
-            poolWinner={leaderboard.rows[0]?.displayName ?? "—"}
-          />
-
           <section
             id="history-results"
             className={`${styles.tournamentWorkspace} ${
+              isMobileTournamentViewport ? styles.mobileSwipeWorkspace : ""
+            } ${
               leaderboardCollapsed ? styles.tournamentWorkspaceCollapsed : ""
             } ${
               mobileHistoryView === "bracket"
@@ -473,8 +506,15 @@ export default function HistoryPage() {
                 : styles.mobileLeaderboardActive
             }`}
             aria-label={`${selectedYear} brackets and final standings`}
+            ref={mobileWorkspaceRef}
+            {...(isMobileTournamentViewport ? mobileSwipeHandlers : {})}
           >
-            <div className={styles.bracketPane}>
+            <div
+              className={styles.bracketPane}
+              data-tournament-swipe-panel="bracket"
+              data-tournament-swipe-active={mobileHistoryView === "bracket" || undefined}
+              inert={isMobileTournamentViewport && mobileHistoryView !== "bracket"}
+            >
               {leaderboardCollapsed && (
                 <div className={styles.showLeaderboardBar}>
                   <button
@@ -501,6 +541,9 @@ export default function HistoryPage() {
             <aside
               id="history-leaderboard"
               className={`${styles.leaderboardPane} ${leaderboardCollapsed ? styles.leaderboardPaneCollapsed : ""}`}
+              data-tournament-swipe-panel="leaderboard"
+              data-tournament-swipe-active={mobileHistoryView === "leaderboard" || undefined}
+              inert={isMobileTournamentViewport && mobileHistoryView !== "leaderboard"}
             >
               <Leaderboard
                 headingLabel={`FINAL ${selectedYear} RESULTS`}
@@ -520,7 +563,11 @@ export default function HistoryPage() {
                 currentUserId={userId}
                 seasonYear={selectedYear}
                 selectedBracketId={selectedBracketId}
-                onSelectBracket={setSelectedBracketId}
+                onSelectBracket={
+                  isMobileTournamentViewport
+                    ? openMobileStandingBracket
+                    : setSelectedBracketId
+                }
               />
               <p className={styles.payoutNote}>
                 Final standings include championship tiebreaker rules.

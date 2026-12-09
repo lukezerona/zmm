@@ -130,7 +130,7 @@ export function MobileTournamentBracket({
     const start = touchStart.current;
     const touch = event.changedTouches[0];
     touchStart.current = null;
-    if (!start || !touch) return;
+    if (!start || !touch || event.currentTarget.closest("[data-tournament-swiping]")) return;
 
     const horizontalDistance = touch.clientX - start.x;
     const verticalDistance = touch.clientY - start.y;
@@ -386,6 +386,10 @@ export function MobileTournamentBracket({
     <section
       className={styles.mobileTournamentBracket}
       aria-label="Bracket organized by round"
+      data-tournament-round-swipes={[
+        (transition || activeRoundIndex > 0) && "previous",
+        (transition || activeRoundIndex < MOBILE_TOURNAMENT_ROUNDS.length - 1) && "next",
+      ].filter(Boolean).join(" ")}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={() => {

@@ -35,6 +35,7 @@ function StandingPreviewRow({
       className={`${styles.mobileStandingPreviewRow} ${
         isCurrentUser ? styles.mobileStandingPreviewCurrent : ""
       }`}
+      aria-description={isCurrentUser ? "Your bracket" : undefined}
     >
       <span className={styles.mobileStandingRank}>{entry.rank}</span>
       <div className={styles.mobileStandingIdentity}>
@@ -46,16 +47,14 @@ function StandingPreviewRow({
               aria-label={`View ${entry.displayName}’s bracket${paymentDue ? ", payment due" : ""}`}
               onClick={() => onViewBracket(entry.bracketId)}
             >
-              <OverflowName text={entry.displayName} tabStop={false} />
+              <OverflowName text={entry.displayName} autoScrollOnMobile tabStop={false} />
             </button>
           ) : (
-            <OverflowName text={entry.displayName} />
+            <OverflowName text={entry.displayName} revealOnPress />
           )}
         </strong>
         <span>
-          <OverflowName
-            text={`@${entry.username}${isCurrentUser ? " · You" : ""}`}
-          />
+          <OverflowName text={`@${entry.username}`} revealOnPress />
         </span>
       </div>
       <div className={styles.mobileStandingPoints}>

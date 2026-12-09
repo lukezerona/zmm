@@ -194,10 +194,16 @@ export function BowlGamesSpreadsheet({ season, games, standings, rows, archives,
                 <td className={`${styles.stickyCell} ${styles.rankCell} ${styles.masterRank}`}><Trophy size={14} aria-label="Master results" /></td>
                 <th className={`${styles.stickyCell} ${styles.nameCell}`} scope="row">
                   <div className={`${styles.participant} ${styles.masterParticipant}`}>
-                    <strong>Master</strong><span>{rainMan ? "Rain Man scenario" : "Official results"}</span>
+                    <strong>Master</strong>
+                    <div className={styles.mobileParticipantRank}>
+                      <Trophy className={styles.masterRank} size={12} aria-hidden="true" />
+                    </div>
+                    {rainMan && <span>Rain Man scenario</span>}
                     <div className={styles.mobileParticipantStats}>
-                      <span>Points <b>{masterPoints}</b></span><span>Max <b>{masterMax}</b></span>
-                      <span className={styles.mobileTiebreakStat}>Tiebreak {isMobile ? masterTiebreak : actualTotal ?? "—"}</span>
+                      <span>Max <b>{masterMax}</b></span><span>Points <b>{masterPoints}</b></span>
+                      <span className={styles.mobileTiebreakStat}>
+                        Tiebreak {isMobile && rainMan ? masterTiebreak : <b>{actualTotal ?? "—"}</b>}
+                      </span>
                     </div>
                   </div>
                 </th>
@@ -225,24 +231,26 @@ export function BowlGamesSpreadsheet({ season, games, standings, rows, archives,
               {displayedRows.map((row) => {
                 const entry = entries.get(row.id);
                 const picks = entry?.picks ?? emptyPicks;
-                return <tr key={row.id} className={row.isMine ? styles.currentUserRow : undefined}>
+                return <tr key={row.id} className={row.isMine ? styles.currentUserRow : undefined}
+                  aria-description={row.isMine ? "Your bracket" : undefined}>
                   <td className={`${styles.stickyCell} ${styles.rankCell} ${styles.rank}`}><Place rank={row.rank} /></td>
                   <th className={`${styles.stickyCell} ${styles.nameCell}`} scope="row">
                     <div className={styles.participant}>
                       <strong>
                         {rainMan ? <button type="button" className={styles.rainManBracketName} aria-pressed={source === row.id}
                           title={source === row.id ? "Clear these predictions" : "Load this bracket’s picks"} onClick={() => toggleSource(row.id)}>
-                          {isMobile ? row.displayName : <OverflowName text={row.displayName} tabStop={false} />}
-                        </button> : isMobile ? <span className={styles.participantDisplayName}>{row.displayName}</span>
-                          : <OverflowName text={row.displayName} />}
-                        {row.isMine && <span className={styles.youBadge}>You</span>}
+                          <OverflowName text={row.displayName} autoScrollOnMobile tabStop={false} />
+                        </button> : <OverflowName text={row.displayName} revealOnPress={isMobile} />}
                       </strong>
+                      <div className={styles.mobileParticipantRank}>
+                        <span className={styles.mobileRankLabel}>Rank</span><Place rank={row.rank} mobile />
+                      </div>
                       {entry?.username && <span title={`@${entry.username}`}>
-                        {isMobile ? `@${entry.username}` : <OverflowName text={`@${entry.username}`} />}
+                        <OverflowName text={`@${entry.username}`} revealOnPress={isMobile} />
                       </span>}
                       <div className={styles.mobileParticipantStats}>
-                        <span>Rank <Place rank={row.rank} mobile /></span><span>Points <b>{row.points}</b></span>
-                        <span>Max <b>{row.maxPoints}</b></span><span>Tiebreak <b>{row.tiebreaker ?? "—"}</b></span>
+                        <span>Max <b>{row.maxPoints}</b></span><span>Points <b>{row.points}</b></span>
+                        <span className={styles.mobileTiebreakStat}>Tiebreak <b>{row.tiebreaker ?? "—"}</b></span>
                       </div>
                     </div>
                   </th>

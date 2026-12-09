@@ -54,6 +54,11 @@ import {
   getConfirmedTournamentGameIds,
 } from "./tournament-utils";
 import { useMobileTournamentViewport } from "./use-mobile-tournament-viewport";
+import {
+  MOBILE_TOURNAMENT_TABS,
+  useMobileTournamentSwipe,
+  type MobileTournamentView,
+} from "./use-mobile-tournament-swipe";
 import styles from "./march-madness.module.css";
 
 const LIVE_REFRESH_DEBOUNCE_MS = 1_000;
@@ -73,7 +78,6 @@ const TOURNAMENT_ROUND_CODES = [
 type RawBracket = Omit<PoolBracket, "picks"> & { picks: unknown };
 type RefreshKind = "dashboard" | "games";
 type RefreshRequest = { kind: RefreshKind; initial: boolean };
-type MobileTournamentView = "games" | "leaderboard" | "bracket";
 function pickMap(value: unknown): PickMap {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   return Object.fromEntries(
@@ -107,6 +111,17 @@ export default function MarchMadnessPage() {
   const [leaderboardCollapsed, setLeaderboardCollapsed] = useState(false);
   const [mobileTournamentView, setMobileTournamentView] =
     useState<MobileTournamentView>("games");
+  const {
+    workspaceRef: mobileWorkspaceRef,
+    tabBarRef: mobileTabBarRef,
+    handlers: mobileSwipeHandlers,
+    resetSwipe: resetMobileSwipe,
+  } = useMobileTournamentSwipe({
+    tabs: MOBILE_TOURNAMENT_TABS,
+    activeView: mobileTournamentView,
+    onSwipe: setMobileTournamentView,
+    nestedCarouselSelector: `.${styles.mobilePeekingGameTrack}`,
+  });
   const [liveUpdateStatus, setLiveUpdateStatus] =
     useState<LiveUpdateState>("connecting");
   const refreshInFlightRef = useRef(false);
@@ -642,6 +657,7 @@ export default function MarchMadnessPage() {
   }
 
   function showMobileTournamentView(view: MobileTournamentView) {
+    resetMobileSwipe();
     setMobileTournamentView(view);
     window.requestAnimationFrame(() => {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -725,14 +741,10 @@ export default function MarchMadnessPage() {
         <nav
           className={styles.mobileTournamentTabs}
           aria-label="Tournament Central sections"
+          ref={mobileTabBarRef}
+          {...mobileSwipeHandlers}
         >
-          {(
-            [
-              ["games", "Games"],
-              ["leaderboard", "Leaderboard"],
-              ["bracket", "Bracket"],
-            ] as const
-          ).map(([view, label]) => (
+          {MOBILE_TOURNAMENT_TABS.map(([view, label]) => (
             <button
               type="button"
               key={view}
@@ -831,6 +843,8 @@ export default function MarchMadnessPage() {
 
       <section
         className={`${styles.tournamentWorkspace} ${
+          isMobileTournamentViewport ? styles.mobileSwipeWorkspace : ""
+        } ${
           leaderboardCollapsed ? styles.tournamentWorkspaceCollapsed : ""
         } ${
           mobileTournamentView === "games"
@@ -840,9 +854,17 @@ export default function MarchMadnessPage() {
               : styles.mobileBracketActive
         }`}
         aria-label="Tournament brackets and family standings"
+        ref={mobileWorkspaceRef}
+        {...(isMobileTournamentViewport ? mobileSwipeHandlers : {})}
       >
         {isMobileTournamentViewport && (
-          <div className={styles.mobileGamesPane} id="mobile-games">
+          <div
+            className={styles.mobileGamesPane}
+            id="mobile-games"
+            data-tournament-swipe-panel="games"
+            data-tournament-swipe-active={mobileTournamentView === "games" || undefined}
+            inert={mobileTournamentView !== "games"}
+          >
             <MobileTournamentOverview
               model={model}
               entryCutoff={entryCutoff}
@@ -862,7 +884,13 @@ export default function MarchMadnessPage() {
             />
           </div>
         )}
-        <div className={styles.bracketPane} id="brackets">
+        <div
+          className={styles.bracketPane}
+          id="brackets"
+          data-tournament-swipe-panel="bracket"
+          data-tournament-swipe-active={mobileTournamentView === "bracket" || undefined}
+          inert={isMobileTournamentViewport && mobileTournamentView !== "bracket"}
+        >
           {preTournamentMode && (
             <Link className={styles.mobileBracketCreateLink} href={MARCH_MADNESS_PICKS_PATH}>
               <ArrowLeft size={16} aria-hidden="true" />
@@ -899,6 +927,9 @@ export default function MarchMadnessPage() {
             leaderboardCollapsed ? styles.leaderboardPaneCollapsed : ""
           }`}
           id="leaderboard"
+          data-tournament-swipe-panel="leaderboard"
+          data-tournament-swipe-active={mobileTournamentView === "leaderboard" || undefined}
+          inert={isMobileTournamentViewport && mobileTournamentView !== "leaderboard"}
         >
           <Leaderboard
             headingLabel="FAMILY STANDINGS"

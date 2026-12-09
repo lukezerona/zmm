@@ -257,8 +257,7 @@
   text-align: left;
   text-decoration: underline;
   text-underline-offset: 2px;
-  overflow-wrap: anywhere;
-  white-space: normal;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -596,8 +595,7 @@ thead .stickyCell {
   white-space: nowrap;
 }
 
-.participant > span,
-.participant > strong > .youBadge {
+.participant > span {
   display: block;
   overflow: hidden;
   margin-top: 2px;
@@ -607,30 +605,9 @@ thead .stickyCell {
   white-space: nowrap;
 }
 
-.participant .participantDisplayName {
-  min-width: 0;
-  margin: 0;
-  color: inherit;
-  font: inherit;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
+.mobileParticipantRank,
 .mobileParticipantStats {
   display: none;
-}
-
-.youBadge {
-  flex: 0 0 auto;
-  padding: 2px 5px;
-  border-radius: 999px;
-  color: #03121a !important;
-  background: #3ec4ff;
-  font-size: 8px !important;
-  font-weight: 950;
-  letter-spacing: 0.06em;
-  line-height: 1;
-  text-transform: uppercase;
 }
 
 .metric {
@@ -851,15 +828,19 @@ thead .stickyCell {
   }
 
   .tableViewport {
+    --mobile-participant-width: 120px;
     height: min(680px, calc(100dvh - 150px));
     min-height: 500px;
     max-height: none;
     overscroll-behavior: contain;
     scroll-snap-type: x proximity;
+    /* Keep snapped games in the visible area beside the pinned cell. */
+    scroll-padding-inline-start: var(--mobile-participant-width);
   }
 
   .table {
-    --participant-width: 164px;
+    --participant-width: var(--mobile-participant-width);
+    --mobile-row-height: 64px;
     width: auto;
     min-width: max-content;
     font-size: 11px;
@@ -886,7 +867,7 @@ thead .stickyCell {
   .nameCell {
     left: 0;
     z-index: 10;
-    padding: 8px !important;
+    padding: 5px 6px !important;
     border-right: 2px solid rgba(68, 184, 238, 0.48) !important;
     box-shadow: 4px 0 12px rgba(1, 8, 12, 0.42);
   }
@@ -909,7 +890,7 @@ thead .stickyCell {
 
   .table th,
   .table td {
-    height: 76px;
+    height: var(--mobile-row-height);
     padding: 7px 6px;
   }
 
@@ -925,30 +906,76 @@ thead .stickyCell {
   .participant strong {
     gap: 4px;
     font-size: 12px;
+    line-height: 1.15;
   }
 
   .participant > span {
     margin-top: 1px;
     font-size: 9px;
+    line-height: 1.15;
+  }
+
+  .participant:has(> .mobileParticipantRank) {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    min-height: calc(var(--mobile-row-height) - 11px);
+    column-gap: 4px;
+    align-items: start;
+    text-align: end;
+  }
+
+  .participant:has(> .mobileParticipantRank) > strong {
+    grid-area: 1 / 2;
+    justify-content: flex-end;
+  }
+
+  .participant:has(> .mobileParticipantRank) > span {
+    grid-column: 2;
+  }
+
+  .participant:has(> .mobileParticipantRank) .rainManBracketName {
+    text-align: inherit;
+  }
+
+  .participant:has(> .mobileParticipantRank) > .mobileParticipantStats {
+    grid-area: 3 / 1 / 4 / -1;
+    align-self: end;
+  }
+
+  .mobileParticipantRank {
+    display: inline-flex;
+    grid-area: 1 / 1 / 3 / 2;
+    justify-self: start;
+    color: #eef9fd;
+    font-size: 9px;
+    white-space: nowrap;
+  }
+
+  .mobileRankLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .mobileParticipantStats {
+    --mobile-score-width: 38px;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 3px 5px;
-    margin-top: 6px;
+    /* Keep the numeric column compact and reserve room for the pinned score. */
+    grid-template-columns: max-content 24px minmax(var(--mobile-score-width), 1fr);
+    align-items: center;
+    gap: 2px 4px;
+    margin-top: 2px;
+    margin-inline-start: -2px;
   }
 
-  .masterParticipant .mobileParticipantStats {
-    grid-template-columns: repeat(2, max-content);
-    column-gap: 10px;
-  }
-
-  .participant .mobileParticipantStats span {
-    display: flex;
+  .participant .mobileParticipantStats > span {
+    display: grid;
+    grid-column: 1 / 3;
+    grid-template-columns: subgrid;
     align-items: baseline;
-    justify-content: space-between;
-    gap: 3px;
     min-width: 0;
     margin: 0;
     overflow: visible;
@@ -960,35 +987,62 @@ thead .stickyCell {
   }
 
   .mobileParticipantStats b {
+    min-width: 0;
     color: #eef9fd;
     font-size: 9px;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
-  .mobileParticipantStats .podiumRank[data-place] {
+  .mobileParticipantStats > span:not(:nth-child(2)) > b {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mobileParticipantRank .podiumRank[data-place] {
     padding: 1px 3px;
     color: var(--medal-ink);
   }
 
-  .participant .mobileParticipantStats .mobileTiebreakStat {
-    grid-column: 1 / -1;
+  /* Both sheets list the mobile stats as Max, Points, then Tiebreak. */
+  .participant .mobileParticipantStats > span:nth-child(2) {
+    display: block;
+    position: absolute;
+    inset-inline-end: 6px;
+    inset-block-end: 5px;
+    text-align: end;
+    /* Keep the label in the accessible text without drawing it. */
+    font-size: 0;
   }
 
-  .participant.masterParticipant .mobileParticipantStats > span {
-    justify-content: flex-start;
-    gap: 4px;
-    font-variant-numeric: tabular-nums;
+  .participant .mobileParticipantStats > span:nth-child(2) > b {
+    display: block;
+    font-size: 20px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .participant .mobileParticipantStats > .mobileTiebreakStat {
+    grid-row: 2;
+  }
+
+  .mobileParticipantStats:has(.mobileRainManTiebreaker) {
+    grid-template-columns: max-content minmax(0, 1fr) var(--mobile-score-width);
   }
 
   .mobileRainManTiebreaker {
-    width: 58px;
+    width: min(100%, 58px);
+    min-width: 0;
     height: 23px;
+    padding-inline: 3px;
     font-size: 9px;
   }
 
   .pick {
     padding-inline: 5px !important;
-    font-size: 9px;
+    font-size: 13px;
     line-height: 1.2;
+    overflow-wrap: anywhere;
     text-overflow: clip;
     white-space: normal;
   }

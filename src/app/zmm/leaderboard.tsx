@@ -37,13 +37,11 @@ function ChampionPick({ entry }: { entry: LeaderboardEntry }) {
 
 function BracketIdentity({
   entry,
-  isCurrentPlayer,
   paymentDue,
   isSelected,
   onSelect,
 }: {
   entry: LeaderboardEntry;
-  isCurrentPlayer: boolean;
   paymentDue: boolean;
   isSelected: boolean;
   onSelect?: (id: string) => void;
@@ -59,15 +57,14 @@ function BracketIdentity({
             aria-label={`View ${entry.displayName}’s bracket${paymentDue ? ", payment due" : ""}`}
             onClick={() => onSelect(entry.bracketId)}
           >
-            <OverflowName text={entry.displayName} tabStop={false} />
+            <OverflowName text={entry.displayName} autoScrollOnMobile tabStop={false} />
           </button>
         ) : (
-          <OverflowName text={entry.displayName} />
+          <OverflowName text={entry.displayName} revealOnPress />
         )}
-        {isCurrentPlayer && <span className={styles.youBadge}>You</span>}
       </strong>
       <span className={styles.username}>
-        <OverflowName text={`@${entry.username}`} />
+        <OverflowName text={`@${entry.username}`} revealOnPress />
       </span>
     </>
   );
@@ -188,6 +185,7 @@ export function Leaderboard({
               <tr
                 key={entry.bracketId}
                 className={isCurrentPlayer ? styles.currentPlayerRow : ""}
+                aria-description={isCurrentPlayer ? "Your bracket" : undefined}
                 data-viewing-bracket={isSelected || undefined}
               >
                 <td>
@@ -196,7 +194,6 @@ export function Leaderboard({
                 <td className={styles.playerTableIdentity}>
                   <BracketIdentity
                     entry={entry}
-                    isCurrentPlayer={isCurrentPlayer}
                     paymentDue={paymentDue}
                     isSelected={isSelected}
                     onSelect={hidePrivatePicks ? undefined : onSelectBracket}
@@ -261,6 +258,7 @@ export function Leaderboard({
             <li
               key={entry.bracketId}
               data-viewing-bracket={isSelected || undefined}
+              aria-description={isCurrentPlayer ? "Your bracket" : undefined}
               className={`${styles.leaderboardEntry} ${
                 isCurrentPlayer ? styles.currentPlayerEntry : ""
               }`}
@@ -270,7 +268,6 @@ export function Leaderboard({
                 <div className={styles.playerIdentity}>
                   <BracketIdentity
                     entry={entry}
-                    isCurrentPlayer={isCurrentPlayer}
                     paymentDue={paymentDue}
                     isSelected={isSelected}
                     onSelect={hidePrivatePicks ? undefined : onSelectBracket}

@@ -548,7 +548,7 @@
 .rosterGrid li {
   min-width: 0;
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-columns: 40px minmax(0, 1fr);
   align-items: center;
   gap: 10px;
   padding: 12px;
@@ -565,7 +565,7 @@
 }
 
 .rosterGrid li strong,
-.rosterGrid li span {
+.rosterGrid li > div:nth-child(2) > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -576,19 +576,9 @@
   font-size: 13px;
 }
 
-.rosterGrid li span {
+.rosterGrid li > div:nth-child(2) > span {
   color: #607f90;
   font-size: 10px;
-}
-
-.rosterGrid li small {
-  padding: 4px 6px;
-  border-radius: 999px;
-  color: #9de2ff;
-  background: rgba(23, 151, 211, 0.18);
-  font-size: 8px;
-  font-weight: 850;
-  white-space: nowrap;
 }
 
 .rosterAvatar {
@@ -989,6 +979,7 @@
 
 @media (min-width: 761px) {
   .desktopGameDayCarousel + .tournamentWorkspace,
+  .historySwipeHeader + .tournamentWorkspace,
   .historySummary + .tournamentWorkspace {
     padding-top: 18px;
   }
@@ -1212,21 +1203,6 @@
   color: #fff;
   font-size: 23px;
   line-height: 1;
-}
-
-.youBadge {
-  display: inline-flex;
-  align-items: center;
-  margin-left: 8px;
-  padding: 3px 7px;
-  border-radius: 999px;
-  color: #03121a;
-  background: #3ec4ff;
-  font-size: 9px;
-  font-weight: 950;
-  letter-spacing: 0.08em;
-  line-height: 1;
-  text-transform: uppercase;
 }
 
 .rank {
@@ -1549,16 +1525,6 @@
   box-shadow: 0 0 10px rgba(255, 209, 102, 0.18);
 }
 
-.playerTableIdentity .youBadge {
-  margin-left: 4px;
-  padding: 2px 4px;
-}
-
-.playerTableIdentity .youBadge,
-.playerIdentity .youBadge {
-  flex: 0 0 auto;
-}
-
 .playerTableIdentity .username {
   margin-top: 2px;
 }
@@ -1847,6 +1813,14 @@
   background: #07131a;
   cursor: not-allowed;
   opacity: 0.72;
+}
+
+.bracketViewerToolbar select[data-owned-bracket] {
+  border-color: #37bdf8;
+}
+
+.bracketViewerToolbar option[data-owned-bracket] {
+  color: #9de2ff;
 }
 
 .bracketViewerControls {
@@ -2566,6 +2540,41 @@
     display: block;
   }
 
+  .mobileSwipeWorkspace {
+    position: relative;
+  }
+
+  .mobileSwipeWorkspace,
+  .mobileTournamentTabs,
+  .historySwipeHeader {
+    touch-action: pan-y pinch-zoom;
+  }
+
+  .mobileSwipeWorkspace[data-tournament-swiping] {
+    overflow-x: clip;
+    user-select: none;
+  }
+
+  .mobileSwipeWorkspace[data-tournament-swiping] > [data-tournament-swipe-active],
+  .mobileSwipeWorkspace > [data-tournament-swipe-preview] {
+    transition: transform var(--tournament-swipe-duration, 0ms) cubic-bezier(0.2, 0.75, 0.25, 1);
+  }
+
+  .mobileSwipeWorkspace[data-tournament-swiping] > [data-tournament-swipe-active] {
+    transform: translate3d(var(--tournament-swipe-x, 0px), 0, 0);
+  }
+
+  .mobileSwipeWorkspace > [data-tournament-swipe-preview] {
+    display: block;
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: var(--tournament-swipe-top);
+    pointer-events: none;
+    transform: translate3d(
+      calc(var(--tournament-swipe-side) * 100% + var(--tournament-swipe-x, 0px)), 0, 0
+    );
+  }
+
   .mobileBracketCreateLink {
     min-height: 44px;
     display: flex;
@@ -2700,6 +2709,7 @@
     gap: 10px;
     padding-inline: var(--game-peek-inset);
     overflow-x: auto;
+    touch-action: pan-x pan-y pinch-zoom;
     overscroll-behavior-inline: contain;
     scroll-padding-inline: var(--game-peek-inset);
     scroll-snap-type: x mandatory;
@@ -2879,16 +2889,16 @@
     border-radius: 17px;
   }
 
-  .mobileLeaderboardActive .leaderboardPane:has(.leaderboardLiveControls) {
+  :is(.mobileLeaderboardActive, .mobileSwipeWorkspace) .leaderboardPane:has(.leaderboardLiveControls) {
     /* Match the visible Family Standings line in the Games preview. */
     padding-block-start: 15px;
   }
 
-  .mobileLeaderboardActive .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) {
+  :is(.mobileLeaderboardActive, .mobileSwipeWorkspace) .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) {
     grid-template-columns: minmax(0, 1fr) fit-content(54%);
   }
 
-  .mobileLeaderboardActive .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) .leaderboardTitle {
+  :is(.mobileLeaderboardActive, .mobileSwipeWorkspace) .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) .leaderboardTitle {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -2896,23 +2906,23 @@
     align-self: start;
   }
 
-  .mobileLeaderboardActive .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) .leaderboardTitle h2 {
+  :is(.mobileLeaderboardActive, .mobileSwipeWorkspace) .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) .leaderboardTitle h2 {
     margin-top: 3px;
     font-size: clamp(19px, 6.1vw, 28px);
   }
 
-  .mobileLeaderboardActive .leaderboardInlineToolbar .leaderboardLiveControls {
+  :is(.mobileLeaderboardActive, .mobileSwipeWorkspace) .leaderboardInlineToolbar .leaderboardLiveControls {
     grid-area: 1 / 2;
     align-self: start;
     justify-self: end;
     min-width: 0;
   }
 
-  .mobileLeaderboardActive .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) .leaderboardActions {
+  :is(.mobileLeaderboardActive, .mobileSwipeWorkspace) .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) .leaderboardActions {
     grid-area: 2 / 2;
   }
 
-  .mobileLeaderboardActive .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) .paymentLegend {
+  :is(.mobileLeaderboardActive, .mobileSwipeWorkspace) .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) .paymentLegend {
     grid-area: 2 / 1;
   }
 
@@ -3013,8 +3023,15 @@
   }
 
   .zmmMobileLeaderboard .leaderboardEntryHeading {
-    grid-template-columns: 34px minmax(0, min(84px, 28%)) minmax(0, 1fr) 46px;
-    column-gap: 8px;
+    --entry-rank-width: 34px;
+    --entry-heading-gap: 8px;
+    --entry-name-width: min(84px, 28%);
+    grid-template-columns: var(--entry-rank-width) minmax(0, var(--entry-name-width)) minmax(0, 1fr) 46px;
+    column-gap: var(--entry-heading-gap);
+  }
+
+  .leaderboardArchiveToolbar ~ .zmmMobileLeaderboard .leaderboardEntryHeading {
+    --entry-name-width: calc(50% - var(--entry-rank-width) - 2 * var(--entry-heading-gap));
   }
 
   .zmmMobileLeaderboard .compactChampion {
@@ -3294,7 +3311,7 @@
     --zmm-mobile-logo-width: 86px;
   }
 
-  .mobileLeaderboardActive .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) .leaderboardTitle > span {
+  :is(.mobileLeaderboardActive, .mobileSwipeWorkspace) .leaderboardInlineToolbar:not(.leaderboardArchiveToolbar) .leaderboardTitle > span {
     font-size: 9px;
     letter-spacing: 0.09em;
   }
