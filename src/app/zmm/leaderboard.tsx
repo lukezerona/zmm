@@ -249,7 +249,7 @@ export function Leaderboard({
       </div>
       )}
       {isMobileTournamentViewport && (
-      <ol className={styles.mobileLeaderboardList}>
+      <ol className={`${styles.mobileLeaderboardList} ${styles.zmmMobileLeaderboard}`}>
         {rows.map((entry) => {
           const isCurrentPlayer = entry.ownerUserId === currentUserId;
           const isSelected = !hidePrivatePicks && entry.bracketId === selectedBracketId;
@@ -276,45 +276,44 @@ export function Leaderboard({
                     onSelect={hidePrivatePicks ? undefined : onSelectBracket}
                   />
                 </div>
+                <div className={styles.compactChampion}>
+                  <span>Champion</span>
+                  {hidePrivatePicks ? (
+                    <span
+                      className={styles.privatePickPlaceholder}
+                      title="Hidden until entries lock"
+                    >
+                      Hidden
+                    </span>
+                  ) : (
+                    <div className={styles.championCell}>
+                      <ChampionPick entry={entry} />
+                    </div>
+                  )}
+                </div>
                 <div className={styles.pointsSummary}>
                   <span>Points</span>
                   <strong>{entry.points}</strong>
                 </div>
               </div>
 
-              <div className={styles.compactChampion}>
-                <span>Champion</span>
-                {hidePrivatePicks ? (
-                  <span className={styles.privatePickPlaceholder}>
-                    Hidden until entries lock
-                  </span>
-                ) : (
-                  <div className={styles.championCell}>
-                    <ChampionPick entry={entry} />
-                  </div>
-                )}
-              </div>
-
               <dl className={styles.leaderboardMetrics}>
                 <div>
-                  <dt className={styles.mobileMaxPointsLabel}>
-                    <span>Max</span>
-                    <span>points</span>
-                  </dt>
+                  <dt><OverflowName text="Max" revealOnPress /></dt>
                   <dd>{entry.points + entry.possiblePointsRemaining}</dd>
                 </div>
                 <div>
-                  <dt>Tiebreak</dt>
+                  <dt><OverflowName text="Tiebreak" revealOnPress /></dt>
                   <dd>
                     {hidePrivatePicks ? "Hidden" : (entry.tiebreaker ?? "—")}
                   </dd>
                 </div>
                 <div>
-                  <dt>Correct</dt>
+                  <dt><OverflowName text="Correct" revealOnPress /></dt>
                   <dd>{entry.correctPercentage.toFixed(1)}%</dd>
                 </div>
                 <div>
-                  <dt>Money</dt>
+                  <dt><OverflowName text="Money" revealOnPress /></dt>
                   <dd className={styles.prize}>
                     {entry.prize > 0
                       ? MONEY_FORMATTER.format(entry.prize)

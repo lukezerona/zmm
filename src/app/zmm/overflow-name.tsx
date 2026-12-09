@@ -25,10 +25,12 @@ function observeWidth(viewport: HTMLElement, measure: () => void) {
 export function OverflowName({
   text,
   autoScrollOnMobile = false,
+  revealOnPress = false,
   tabStop = true,
 }: {
   text: string;
   autoScrollOnMobile?: boolean;
+  revealOnPress?: boolean;
   tabStop?: boolean;
 }) {
   const viewportRef = useRef<HTMLSpanElement>(null);
@@ -38,6 +40,7 @@ export function OverflowName({
     compact: false,
   });
   const [hint, setHint] = useState<CSSProperties | null>(null);
+  const [pressReveal, setPressReveal] = useState(false);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -109,6 +112,15 @@ export function OverflowName({
   }
 
   const clipped = distance > 0;
+  const pressable = revealOnPress && clipped;
+
+  function revealLabel(viewport: HTMLSpanElement) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      showHint(viewport);
+    } else {
+      setPressReveal(true);
+    }
+  }
 
   return (
     <span
@@ -117,8 +129,17 @@ export function OverflowName({
       data-clipped={clipped || undefined}
       data-auto-scroll-mobile={autoScrollOnMobile || undefined}
       data-overflow-compact={compact || undefined}
+      data-press-reveal={pressable && pressReveal ? true : undefined}
+      role={pressable ? "button" : undefined}
       tabIndex={clipped && tabStop ? 0 : undefined}
       title={clipped && !compact ? text : undefined}
+      onClick={pressable ? (event) => revealLabel(event.currentTarget) : undefined}
+      onKeyDown={pressable ? (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          revealLabel(event.currentTarget);
+        }
+      } : undefined}
       onPointerEnter={clipped ? (event) => {
         if (event.pointerType !== "touch") showHint(event.currentTarget);
       } : undefined}
@@ -142,7 +163,11 @@ export function OverflowName({
           : undefined
       }
     >
-      <span ref={textRef} className={styles.text}>
+      <span
+        ref={textRef}
+        className={styles.text}
+        onAnimationEnd={pressReveal ? () => setPressReveal(false) : undefined}
+      >
         {text}
       </span>
       {hint && clipped

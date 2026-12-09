@@ -11,6 +11,10 @@
   outline-offset: -1px;
 }
 
+.viewport[role="button"] {
+  cursor: pointer;
+}
+
 .fullNameHint {
   position: fixed;
   z-index: 100;
@@ -34,7 +38,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .viewport[data-clipped]:is(:hover, :focus-visible) {
+  .viewport[data-clipped]:is(:hover, :focus-visible, [data-press-reveal]) {
     text-overflow: clip;
     text-align: start;
   }
@@ -43,6 +47,12 @@
     display: inline-block;
     width: max-content;
     animation: reveal var(--name-scroll-duration) linear 300ms both;
+  }
+
+  .viewport[data-clipped][data-press-reveal] > .text {
+    display: inline-block;
+    width: max-content;
+    animation: revealAndReturn calc(var(--name-scroll-duration) * 2) linear both;
   }
 }
 
