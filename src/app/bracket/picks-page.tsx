@@ -382,7 +382,7 @@ export default function BracketPage() {
     save: saveBracket,
   });
   const saveStatus = saving ? "Saving…" : dirty ? "Unsaved changes"
-    : !activeBracketId ? "Autosave on" : complete ? "Saved · Bracket complete" : "Saved · Incomplete";
+    : !activeBracketId ? "" : complete ? "Saved · Bracket complete" : "Saved · Incomplete";
 
   function markEdited() {
     edits.markEdited();

@@ -547,7 +547,7 @@ export default function BowlGamesPage() {
                   {countdown && <div className={styles.desktopEntryCountdown}>{countdown}</div>}
                   <span className={bracketStyles.autosaveStatus} role="status">{saving ? "Saving…" : dirty ? "Unsaved changes" : draft.id
                     ? (missing.bowls || missing.playoff || missing.tiebreak ? "Saved · Incomplete" : "Saved · Bracket complete")
-                    : "Picks autosave as you go"}</span>
+                    : ""}</span>
                 </div>
                 <div className={bracketStyles.toolbarActions}>
                   <button className={bracketStyles.printButton} type="button" onClick={() => setShowPrintOptions(true)} aria-label="Print bracket" title="Print bracket">

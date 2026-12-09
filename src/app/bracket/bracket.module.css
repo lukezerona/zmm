@@ -306,6 +306,10 @@
   font-weight: 600;
 }
 
+.progressCopy > .autosaveStatus:empty {
+  margin: 0;
+}
+
 .progressCopy > span {
   display: block;
   margin-bottom: 8px;
