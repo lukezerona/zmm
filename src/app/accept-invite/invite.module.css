@@ -176,6 +176,20 @@
   outline-offset: -3px;
 }
 
+.requestSetupForm label {
+  text-align: left;
+}
+
+.requestSetupForm p {
+  padding-top: 12px;
+}
+
+.invalid > button {
+  color: #9ecae1;
+  background: transparent;
+  border: 1px solid #1c3a4d;
+}
+
 .card .backButton {
   width: max-content;
   height: auto;

@@ -356,6 +356,7 @@ function renderWithHooks(file, imports, globals = {}, exportName = "default") {
   const Component = load(file, {
     react, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "next/image": { default: "image" },
+    "next/link": { default: "link" },
     "@/components/game-branding": { ZeronaGamesLogo: "zerona-games-logo", ZmmHeaderBrand: "zmm-header-brand" },
     "@/lib/auth-navigation": authNavigation,
     "@/lib/season-landing": {},
@@ -921,6 +922,7 @@ test("the recovery form uses email autofill and sends the email field even after
   ui.render();
   await ui.runEffects();
   const read = (id) => nodes(ui.render()).find((node) => node.props.id === id);
+  assert.ok(!nodes(ui.render()).some((node) => node.props.children === "Still setting up your account?"));
   read("username").props.onChange({ target: { value: "familyplayer" } });
   nodes(ui.render()).find((node) => node.props.children === "Forgot password?").props.onClick();
   assert.equal(read("reset-email").props.type, "email");
@@ -1091,19 +1093,45 @@ test("recovery keeps the Supabase session server-side, refuses blank passwords, 
   assert.equal((await reset("fixture-new-password")).status, 400);
 });
 
+test("the invitation's request link opens the form without sending an email until submit", async () => {
+  const posted = [];
+  const ui = renderWithHooks("src/app/accept-invite/page.tsx", {
+    ...navigation,
+    "@/lib/player-account-setup": load("src/lib/player-account-setup.ts", {}),
+    "@/lib/supabase": { supabase: { auth: { getSession() { assert.fail("Link requests don't depend on the current session"); } } } },
+  }, {
+    window: { location: { search: "?request-link=1" } },
+    fetch: async (url, options) => {
+      posted.push([url, options.method, JSON.parse(options.body)]);
+      return Response.json({ message: "Check your inbox" });
+    },
+  });
+  ui.render();
+  await ui.runEffects();
+  const page = nodes(ui.render());
+  assert.ok(page.some((node) => node.type === "h1" && node.props.children === "Request a new setup link"));
+  assert.deepEqual(posted, []);
+  page.find((node) => node.props.id === "setup-email").props.onChange({ target: { value: email } });
+  await nodes(ui.render()).find((node) => node.type === "form").props.onSubmit(submit);
+  assert.deepEqual(posted, [["/api/auth/setup/resend", "POST", { email }]]);
+  assert.ok(nodes(ui.render()).some((node) => node.props.role === "status" && node.props.children === "Check your inbox"));
+});
+
 test("invite setup preserves a requested sport and still creates a usable username", async () => {
   const account = { id: userId, email };
+  const accountSetup = load("src/lib/player-account-setup.ts", {});
   let profile;
   let savedPassword;
   const redirects = [];
   const inviteRouter = { replace: (url) => redirects.push(url) };
   const ui = renderWithHooks("src/app/accept-invite/page.tsx", {
     ...navigation,
+    "@/lib/player-account-setup": accountSetup,
     "next/navigation": { useRouter: () => inviteRouter },
     "@/lib/supabase": { supabase: {
       auth: {
-        getSession: async () => ({ data: { session: { user: account } } }),
-        updateUser: async ({ password }) => { savedPassword = password; return { error: null }; },
+        getSession: async () => ({ data: { session: { user: account, access_token: "fixture-invite" } } }),
+        updateUser() { assert.fail("The browser must not save a standalone password"); },
       },
       from(table) {
         assert.equal(table, "profiles");
@@ -1111,36 +1139,27 @@ test("invite setup preserves a requested sport and still creates a usable userna
           select() { return this; },
           eq() { return this; },
           maybeSingle: async () => ({ data: null, error: null }),
-          insert: async (row) => { profile = row; return { error: null }; },
+          insert() { assert.fail("The browser must not save a standalone profile"); },
         };
       },
     } },
-  }, { window: { location: { search: "?next=%2Fbowl-game-selection" } } });
+  }, {
+    window: { location: { search: "?next=%2Fbowl-game-selection" } },
+    fetch: async (url, { headers, body }) => {
+      assert.equal(url, "/api/auth/setup");
+      assert.equal(headers.Authorization, "Bearer fixture-invite");
+      const submission = JSON.parse(body);
+      assert.equal(submission.password, submission.confirmation);
+      profile = { user_id: userId, username: submission.username };
+      savedPassword = submission.password;
+      return Response.json({ ok: true });
+    },
+  });
   ui.render();
   await ui.runEffects();
   for (const [id, value] of [["username", "FamilyPlayer"], ["password", "fixture-password"], ["confirm-password", "fixture-password"]]) {
     nodes(ui.render()).find((node) => node.props.id === id).props.onChange({ target: { value } });
   }
-  const inviteField = (id) => nodes(ui.render()).find((node) => node.type === "input" && node.props.id === id).props;
-  const visibilityButton = (id) => nodes(ui.render()).find((node) => node.type === "button" && node.props["aria-controls"] === id).props;
-  const hint = nodes(ui.render()).find((node) => node.props.id === inviteField("password")["aria-describedby"]);
-  assert.equal(hint.props.children.join(""), "At least 6 characters.");
-  assert.equal(inviteField("password").minLength, 6);
-  assert.equal(inviteField("confirm-password").minLength, 6);
-  for (const id of ["password", "confirm-password"]) {
-    const otherField = id === "password" ? "confirm-password" : "password";
-    assert.equal(inviteField(id).type, "password");
-    assert.equal(visibilityButton(id).type, "button");
-    assert.match(visibilityButton(id)["aria-label"], /^Show /);
-    visibilityButton(id).onClick();
-    assert.equal(inviteField(id).type, "text");
-    assert.equal(inviteField(id).value, "fixture-password");
-    assert.equal(inviteField(otherField).type, "password");
-    assert.match(visibilityButton(id)["aria-label"], /^Hide /);
-    visibilityButton(id).onClick();
-    assert.equal(inviteField(id).type, "password");
-  }
-  assert.equal(savedPassword, undefined);
   await nodes(ui.render()).find((node) => node.type === "form").props.onSubmit(submit);
   assert.deepEqual({ ...profile }, { user_id: userId, username: "familyplayer" });
   const continueButton = nodes(ui.render()).find((node) => node.props.children === "Continue to Zerona Games");
@@ -1162,6 +1181,90 @@ test("invite setup preserves a requested sport and still creates a usable userna
   const res = await POST(request({ username: profile.username, password: "fixture-password" }));
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { accessToken: "fixture-access", refreshToken: "fixture-refresh" });
+});
+
+test("account setup validates both fields first and uses a single update on the invited user", async () => {
+  const accountSetup = load("src/lib/player-account-setup.ts", {});
+  const writes = [];
+  let duplicate = false;
+  let knownProfile = false;
+  const { POST } = load("src/app/api/auth/setup/route.ts", {
+    "@/lib/player-account-setup": accountSetup,
+    "@/lib/supabase-server": {
+      getServerAuthClient: () => ({ auth: { getUser: async (token) => {
+        assert.equal(token, "invite-session");
+        return { data: { user: { id: userId, invited_at: "before", email_confirmed_at: "now" } }, error: null };
+      } } }),
+      getSupabaseAdmin: () => ({
+        from: () => ({ select() { return this; }, eq(column) {
+          return { maybeSingle: async () => ({
+            data: (column === "user_id" ? knownProfile : duplicate) ? { user_id: "exists" } : null, error: null,
+          }) };
+        } }),
+        auth: { admin: { async updateUserById(id, args) {
+          writes.push({ id, args: JSON.parse(JSON.stringify(args)) });
+          return { error: duplicate ? { code: "unexpected_failure" } : null };
+        } } },
+      }),
+    },
+  }, { console });
+  const submitTo = (body, token = "invite-session") => POST(new Request("https://zmm.example.test/api/auth/setup", {
+    method: "POST",
+    headers: token ? { authorization: "Bearer " + token } : {},
+    body: JSON.stringify(body),
+  }));
+  const valid = { username: "FamilyPlayer", password: "fixture-password", confirmation: "fixture-password" };
+  assert.equal((await submitTo(valid, "")).status, 401);
+  assert.equal((await submitTo({ ...valid, username: "x" })).status, 400);
+  assert.equal((await submitTo({ ...valid, confirmation: "mismatch" })).status, 400);
+  assert.equal(writes.length, 0);
+  duplicate = true;
+  const rejected = await submitTo(valid);
+  assert.equal(rejected.status, 409);
+  assert.match((await rejected.json()).error, /Nothing was saved/);
+  duplicate = false;
+  assert.equal((await submitTo(valid)).status, 200);
+  assert.deepEqual(writes[1], {
+    id: userId,
+    args: { password: "fixture-password", app_metadata: { zerona_setup_username: "familyplayer" } },
+  });
+  knownProfile = true;
+  assert.equal((await submitTo(valid)).status, 409);
+  assert.equal(writes.length, 2);
+});
+
+test("setup-link requests never create users or reveal which addresses are eligible", async () => {
+  let eligible = false;
+  const sends = [];
+  const { POST } = load("src/app/api/auth/setup/resend/route.ts", {
+    "@/lib/supabase-server": {
+      getSupabaseAdmin: () => ({ async rpc(name, args) {
+        assert.equal(name, "can_resume_invited_player_setup");
+        assert.equal(args.candidate_email, "family+test@example.test");
+        return { data: eligible, error: null };
+      } }),
+      getServerAuthClient: () => ({ auth: { async signInWithOtp(args) {
+        sends.push(JSON.parse(JSON.stringify(args)));
+        return { error: null };
+      } } }),
+    },
+  }, { console });
+  const send = (origin = "http://localhost:3000") => POST(new Request(`${origin}/api/auth/setup/resend`, {
+    method: "POST", body: JSON.stringify({ email: "Family+test@example.test" }),
+  }));
+  const ineligible = await (await send()).json();
+  assert.equal(sends.length, 0);
+  eligible = true;
+  assert.deepEqual(await (await send()).json(), ineligible);
+  assert.deepEqual(sends, [{
+    email: "family+test@example.test",
+    options: { shouldCreateUser: false, emailRedirectTo: "http://localhost:3000/accept-invite" },
+  }]);
+  assert.deepEqual(await (await send("https://zeronagames.vercel.app")).json(), ineligible);
+  assert.deepEqual(sends.at(-1), {
+    email: "family+test@example.test",
+    options: { shouldCreateUser: false, emailRedirectTo: "https://zeronagames.vercel.app/accept-invite" },
+  });
 });
 
 test("ZMM opens an unsaved first draft, saves it once, then updates it and adds family brackets", async () => {
@@ -2011,4 +2114,12 @@ test("the profile menu signs out locally by default and requires confirmation to
   assert.deepEqual(scopes, ["local", "global"]);
   assert.equal(prompts.length, 2);
   assert.ok(nodes(render()).some((node) => node.props.role === "alert"));
+});
+
+test("the production invitation keeps its original setup action and links to the public request form", () => {
+  const html = fs.readFileSync(new URL("../supabase/email-templates/invite.html", import.meta.url), "utf8");
+  assert.ok(html.includes('href="{{ .ConfirmationURL }}"'));
+  assert.ok(html.includes('href="https://zeronagames.vercel.app/accept-invite?request-link=1"'));
+  assert.ok(html.includes(">Request a new link</a>"));
+  assert.doesNotMatch(html, /localhost|zmm-[^.]+\.vercel\.app/i);
 });

@@ -13,11 +13,9 @@ import {
 } from "lucide-react";
 import { ZeronaGamesLogo } from "@/components/game-branding";
 import { RETURN_TO_SIGN_IN_SESSION_KEY, safeTournamentReturnPath, tournamentReturnHref } from "@/lib/auth-navigation";
+import { minimumPasswordLength, normalizeSetupUsername, validatePlayerAccount } from "@/lib/player-account-setup";
 import { supabase } from "@/lib/supabase";
 import styles from "./invite.module.css";
-
-const usernamePattern = /^[a-z0-9][a-z0-9_.-]{2,23}$/;
-const minimumPasswordLength = 6;
 
 export default function AcceptInvitePage() {
   const router = useRouter();
@@ -27,11 +25,14 @@ export default function AcceptInvitePage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [passwordSaved, setPasswordSaved] = useState(false);
   const [checking, setChecking] = useState(true);
   const [loading, setLoading] = useState(false);
   const [complete, setComplete] = useState(false);
   const [message, setMessage] = useState("");
+  const [setupEmail, setSetupEmail] = useState("");
+  const [requestNewLink, setRequestNewLink] = useState(false);
+  const [requestingLink, setRequestingLink] = useState(false);
+  const [linkMessage, setLinkMessage] = useState("");
 
   function requestedDestination() {
     return safeTournamentReturnPath(new URLSearchParams(window.location.search).get("next"));
@@ -39,6 +40,13 @@ export default function AcceptInvitePage() {
 
   useEffect(() => {
     async function loadInvitation() {
+      if (new URLSearchParams(window.location.search).get("request-link") === "1") {
+        setRequestNewLink(true);
+        setMessage("Enter the email address from your invitation.");
+        setChecking(false);
+        return;
+      }
+
       if (!supabase) {
         setMessage("Account setup is temporarily unavailable. Please try again later.");
         setChecking(false);
@@ -47,7 +55,7 @@ export default function AcceptInvitePage() {
 
       const { data } = await supabase.auth.getSession();
       if (!data.session) {
-        setMessage("This invitation is invalid or has expired. Ask for a new invitation and try again.");
+        setMessage("This invitation has expired or already been used. If you haven’t finished setting up your account, request a new link below.");
         setChecking(false);
         return;
       }
@@ -85,8 +93,30 @@ export default function AcceptInvitePage() {
     router.replace(requestedDestination() ?? "/");
   }
 
+  async function requestSetupLink(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (requestingLink) return;
+    setRequestingLink(true);
+    setLinkMessage("");
+    try {
+      const response = await fetch("/api/auth/setup/resend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: setupEmail }),
+      });
+      if (!response.ok) throw new Error("Setup link request failed");
+      const result = await response.json() as { message: string };
+      setLinkMessage(result.message);
+    } catch {
+      setLinkMessage("We couldn’t request a setup link. Please try again in a moment.");
+    } finally {
+      setRequestingLink(false);
+    }
+  }
+
   async function createAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (loading) return;
     setMessage("");
 
     if (!supabase || !userId) {
@@ -94,54 +124,48 @@ export default function AcceptInvitePage() {
       return;
     }
 
-    const normalizedUsername = username.trim().toLowerCase();
-
-    if (!usernamePattern.test(normalizedUsername)) {
-      setMessage("Use 3–24 letters, numbers, periods, dashes, or underscores for your username.");
-      return;
-    }
-    if (password.length < minimumPasswordLength) {
-      setMessage(`Use a password with at least ${minimumPasswordLength} characters.`);
-      return;
-    }
-    if (password !== confirmPassword) {
-      setMessage("The passwords don’t match.");
+    const normalizedUsername = normalizeSetupUsername(username);
+    const validation = validatePlayerAccount(normalizedUsername, password, confirmPassword);
+    if (validation) {
+      setMessage(validation);
       return;
     }
 
     setLoading(true);
 
-    if (!passwordSaved) {
-      const { error: passwordError } = await supabase.auth.updateUser({
-        password,
-      });
-
-      if (passwordError && passwordError.code !== "same_password") {
-        setLoading(false);
-        setMessage("We couldn’t save your password. Please try again.");
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session || session.user.id !== userId) {
+        setUserId("");
+        setMessage("Your setup session expired. Request a new setup link below.");
         return;
       }
-
-      setPasswordSaved(true);
+      const response = await fetch("/api/auth/setup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ username: normalizedUsername, password, confirmation: confirmPassword }),
+      });
+      const result = await response.json() as { ok?: boolean; error?: string; code?: string };
+      if (result.code === "setup_complete") {
+        continueToTournament();
+        return;
+      }
+      if (!response.ok || result.ok !== true) {
+        if (response.status === 401) setUserId("");
+        setMessage(result.error ?? "We couldn’t finish setting up your account. Please try again.");
+        return;
+      }
+      setPassword("");
+      setConfirmPassword("");
+      setComplete(true);
+    } catch {
+      setMessage("We couldn’t confirm that your account was saved. Please try again.");
+    } finally {
+      setLoading(false);
     }
-
-    const { error: profileError } = await supabase.from("profiles").insert({
-      user_id: userId,
-      username: normalizedUsername,
-    });
-
-    setLoading(false);
-
-    if (profileError) {
-      setMessage(
-        profileError.code === "23505"
-          ? "That username is already taken. Choose another one. Your password has been saved."
-          : "We couldn’t finish setting up your account. Please try again.",
-      );
-      return;
-    }
-
-    setComplete(true);
   }
 
   return (
@@ -165,11 +189,28 @@ export default function AcceptInvitePage() {
             <LoaderCircle size={26} />
             <p>Opening your invitation…</p>
           </div>
-        ) : !userId ? (
+        ) : requestNewLink || !userId ? (
           <div className={styles.invalid}>
             <LockKeyhole size={42} />
-            <h1>Invitation unavailable</h1>
+            <h1>{requestNewLink ? "Request a new setup link" : "Invitation unavailable"}</h1>
             <p>{message}</p>
+            <form className={styles.requestSetupForm} onSubmit={requestSetupLink}>
+              <label htmlFor="setup-email">Invitation email address</label>
+              <input
+                id="setup-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                value={setupEmail}
+                onChange={(event) => setSetupEmail(event.target.value)}
+                maxLength={254}
+                required
+              />
+              <button type="submit" disabled={requestingLink}>
+                {requestingLink ? "Requesting link…" : "Send me a new setup link"}
+              </button>
+              {linkMessage && <p role="status">{linkMessage}</p>}
+            </form>
             <button type="button" onClick={returnToSignIn}>
               Return to sign in
             </button>
@@ -220,20 +261,13 @@ export default function AcceptInvitePage() {
                   autoComplete="new-password"
                   aria-describedby="password-hint"
                   value={password}
-                  onChange={(event) => {
-                    setPassword(event.target.value);
-                    setPasswordSaved(false);
-                  }}
+                  onChange={(event) => setPassword(event.target.value)}
                   minLength={minimumPasswordLength}
                   required
                 />
-                <button
-                  type="button"
-                  className={styles.passwordToggle}
+                <button type="button" className={styles.passwordToggle}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  aria-controls="password"
-                  onClick={() => setShowPassword((visible) => !visible)}
-                >
+                  aria-controls="password" onClick={() => setShowPassword((visible) => !visible)}>
                   {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
                 </button>
               </div>
@@ -252,13 +286,9 @@ export default function AcceptInvitePage() {
                   minLength={minimumPasswordLength}
                   required
                 />
-                <button
-                  type="button"
-                  className={styles.passwordToggle}
+                <button type="button" className={styles.passwordToggle}
                   aria-label={showConfirmPassword ? "Hide password confirmation" : "Show password confirmation"}
-                  aria-controls="confirm-password"
-                  onClick={() => setShowConfirmPassword((visible) => !visible)}
-                >
+                  aria-controls="confirm-password" onClick={() => setShowConfirmPassword((visible) => !visible)}>
                   {showConfirmPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
                 </button>
               </div>
