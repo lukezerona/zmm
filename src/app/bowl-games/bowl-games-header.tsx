@@ -32,7 +32,8 @@ export function BowlGamesHeader({ username, view, picksOpen, isCommissioner, all
   }
 
   const accountMenu = username && <AccountMenu profile={{ username }} onSignOut={onSignOut}
-    isCommissioner={isCommissioner} commissionerReturnTo={returnTo} commissionerShortcutVisible
+    isCommissioner={isCommissioner} commissionerReturnTo={returnTo}
+    commissionerShortcutVisible={view !== "picks"}
     canNavigateToCommissioner={allowLeaving}
     historyShortcutVisible={view === "picks" || view === "central" || (view === "spreadsheet" && archiveYear === null)}
     historyHref={view === "picks" ? BOWL_HISTORY_PATH : historyHref}
@@ -61,15 +62,9 @@ export function BowlGamesHeader({ username, view, picksOpen, isCommissioner, all
     <header className={editorStyles.header}>
       <GameHeaderBrand activeGame="bowl-games" className={editorStyles.headerBrand} canNavigateHome={allowLeaving} />
       <nav className={editorStyles.headerActions} aria-label="Z-Bowl navigation">
-          {isCommissioner && (
-            <Link className={editorStyles.headerCommissionerButton}
-              href={getCommissionerHref(returnTo)} onNavigate={guard}>
-              <ShieldCheck size={17} aria-hidden="true" /><span>Commissioner</span>
-            </Link>
-          )}
-            <Link className={editorStyles.tournamentCentralButton} href={BOWL_GAMES_PATH} onNavigate={guard}>
-              <LayoutDashboard size={17} aria-hidden="true" /><span>Tournament Central</span>
-            </Link>
+        <Link className={editorStyles.tournamentCentralButton} href={BOWL_GAMES_PATH} onNavigate={guard}>
+          <LayoutDashboard size={17} aria-hidden="true" /><span>Tournament Central</span>
+        </Link>
       </nav>
       <div className={editorStyles.headerAccount}>{accountMenu}</div>
     </header>
