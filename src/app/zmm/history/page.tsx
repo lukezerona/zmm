@@ -320,19 +320,26 @@ export default function HistoryPage() {
     if (mountedRef.current) setLoadingSeason(false);
   }
 
-  function showMobileHistoryView(view: MobileHistoryView) {
+  function showMobileHistoryView(
+    view: MobileHistoryView,
+    scrollTarget: "page-top" | "results" = "page-top",
+  ) {
     resetMobileSwipe();
     setMobileHistoryView(view);
     window.requestAnimationFrame(() => {
-      document
-        .getElementById("history-results")
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (scrollTarget === "results") {
+        document
+          .getElementById("history-results")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else {
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }
     });
   }
 
   function openMobileStandingBracket(bracketId: string) {
     setSelectedBracketId(bracketId);
-    showMobileHistoryView("bracket");
+    showMobileHistoryView("bracket", "results");
     mobileBracketTabRef.current?.focus({ preventScroll: true });
   }
 
