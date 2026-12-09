@@ -1195,24 +1195,39 @@ test("account setup requires verification of the invited mailbox before saving b
   const writes = [];
   let duplicate = false;
   let knownProfile = false;
+  let verified = false;
+  let verifyCalls = 0;
   const { POST } = load("src/app/api/auth/setup/route.ts", {
     "@/lib/player-account-setup": accountSetup,
     "@/lib/supabase-server": {
       digestSetupMailboxCode: (id, address, code) => {
         assert.equal(id, userId);
         assert.equal(address, email);
-        return code === "004321" ? "verified-digest" : "wrong-digest";
+        if (code === "smtp-pending:invite-session") return "pending-digest";
+        return code === "smtp-verified:invite-session:004321" ? "verified-digest" : "wrong-digest";
       },
-      getServerAuthClient: () => ({ auth: { getUser: async (token) => {
+      createRequestAuthClient: () => ({ auth: { getUser: async (token) => {
         assert.equal(token, "invite-session");
         return { data: { user: { id: userId, email, invited_at: "before", email_confirmed_at: "now" } }, error: null };
+      }, verifyOtp: async (input) => {
+        verifyCalls++;
+        assert.equal(input.type, "email");
+        assert.equal(input.email, email);
+        return input.token === "004321"
+          ? { data: { user: { id: userId, email } }, error: null }
+          : { data: { user: null }, error: { code: "otp_expired" } };
       } } }),
       getSupabaseAdmin: () => ({
         async rpc(name, args) {
-          assert.equal(name, "check_player_setup_mailbox_code");
+          assert.equal(name, "advance_player_setup_smtp_code");
           assert.equal(args.candidate_user, userId);
           assert.equal(args.candidate_email, email);
-          return { data: args.candidate_digest === "verified-digest", error: null };
+          assert.equal(args.pending_digest, "pending-digest");
+          if (!args.verified_issued_at) return { data: verified ? "verified" : "fixture-issue-time", error: null };
+          assert.equal(args.verified_issued_at, "fixture-issue-time");
+          assert.equal(args.proof_digest, "verified-digest");
+          verified = true;
+          return { data: "verified", error: null };
         },
         from: () => ({ select() { return this; }, eq(column) {
           return { maybeSingle: async () => ({
@@ -1244,6 +1259,7 @@ test("account setup requires verification of the invited mailbox before saving b
   assert.match((await rejected.json()).error, /Nothing was saved/);
   duplicate = false;
   assert.equal((await submitTo(valid)).status, 200);
+  assert.equal(verifyCalls, 2, "retrying after a username collision should reuse the bound proof");
   assert.deepEqual(writes[1], {
     id: userId,
     args: { password: "fixture-password", app_metadata: { zerona_setup_username: "familyplayer", zerona_setup_mailbox_proof: "verified-digest" } },
@@ -1258,29 +1274,26 @@ test("setup verification sends a code only to the authenticated invite email and
   let result = "issued";
   let reservations = 0;
   const { POST } = load("src/app/api/auth/setup/code/route.ts", {
-    "node:crypto": { randomInt: (upper) => { assert.equal(upper, 1000000); return 4321; } },
-    "@/lib/player-account-setup": load("src/lib/player-account-setup.ts", {}),
     "@/lib/supabase-server": {
       digestSetupMailboxCode: (id, address, code) => {
         assert.equal(id, userId);
         assert.equal(address, email);
-        assert.equal(code, "004321");
+        assert.equal(code, "smtp-pending:invite-session");
         return "fixture-digest";
       },
-      getServerAuthClient: () => ({ auth: { getUser: async (token) => ({
+      createRequestAuthClient: () => ({ auth: { getUser: async (token) => ({
         data: { user: token === "invite-session" ? { id: userId, email, invited_at: "before", email_confirmed_at: "now" } : null },
         error: null,
-      }) } }),
+      }), signInWithOtp: async (args) => {
+        deliveries.push(JSON.parse(JSON.stringify(args)));
+        return { error: null };
+      } } }),
       getSupabaseAdmin: () => ({ async rpc(name, args) {
         reservations++;
         assert.equal(name, "issue_player_setup_mailbox_code");
         assert.deepEqual({ ...args }, { candidate_user: userId, candidate_email: email, candidate_digest: "fixture-digest" });
         return { data: result, error: null };
       } }),
-      invokeSecretEdgeFunction: async (name, body) => {
-        deliveries.push([name, { ...body }]);
-        return { response: Response.json({ sent: true }), payload: { sent: true } };
-      },
     },
   });
   const send = (token, origin = "https://zmm.example.test") => POST(new Request("https://zmm.example.test/api/auth/setup/code", {
@@ -1298,7 +1311,22 @@ test("setup verification sends a code only to the authenticated invite email and
   assert.equal((await send("invite-session")).status, 429);
   result = "unavailable";
   assert.equal((await send("invite-session")).status, 409);
-  assert.deepEqual(deliveries, [["send-setup-code", { email, code: "004321" }]]);
+  assert.deepEqual(deliveries, [{
+    email,
+    options: { shouldCreateUser: false, emailRedirectTo: "https://zeronagames.vercel.app/accept-invite?setup-code=1" },
+  }]);
+});
+
+test("the Supabase setup-code template provides the OTP without exposing a sign-in link", () => {
+  const html = fs.readFileSync(new URL("../supabase/email-templates/magic-link.html", import.meta.url), "utf8");
+  const start = html.indexOf("{{ if or");
+  const otherwise = html.indexOf("{{ else }}", start);
+  assert.ok(start >= 0 && otherwise > start);
+  const codeOnly = html.slice(start, otherwise);
+  assert.ok(codeOnly.includes("https://zeronagames.vercel.app/accept-invite?setup-code=1"));
+  assert.ok(codeOnly.includes("{{ .Token }}"));
+  assert.doesNotMatch(codeOnly, /href=|ConfirmationURL|TokenHash/);
+  assert.ok(html.slice(otherwise).includes("{{ .ConfirmationURL }}"));
 });
 
 test("the verification email uses a dedicated code, not an account setup link", async () => {

@@ -1,4 +1,4 @@
-import { digestSetupMailboxCode, getServerAuthClient, getSupabaseAdmin } from "@/lib/supabase-server";
+import { createRequestAuthClient, digestSetupMailboxCode, getSupabaseAdmin } from "@/lib/supabase-server";
 import { isSetupMailboxCode, normalizeSetupUsername, validatePlayerAccount } from "@/lib/player-account-setup";
 
 export const runtime = "nodejs";
@@ -7,6 +7,7 @@ const noStore = { "Cache-Control": "no-store" };
 const setupUnavailable = "We couldn’t finish setting up your account. Please try again.";
 const invalidSession = "Open your invitation or request a new setup link.";
 const taken = "That username is already taken. Choose another one. Nothing was saved.";
+const invalidCode = "That verification code is incorrect, expired, or has too many attempts. Use the latest code or request a new one.";
 
 function respond(body: { ok: true } | { error: string; code?: string }, status = 200) {
   return Response.json(body, { status, headers: noStore });
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
   const token = request.headers.get("authorization")?.match(/^Bearer ([^\s]+)$/i)?.[1];
   if (!token) return respond({ error: invalidSession }, 401);
 
-  const auth = getServerAuthClient();
+  const auth = createRequestAuthClient();
   const admin = getSupabaseAdmin();
   if (!auth || !admin) return respond({ error: setupUnavailable }, 503);
 
@@ -49,16 +50,33 @@ export async function POST(request: Request) {
       return respond({ error: "This account is already set up. Sign in to continue.", code: "setup_complete" }, 409);
     }
 
-    const digest = digestSetupMailboxCode(user.id, user.email, mailboxCode);
-    if (!digest) return respond({ error: setupUnavailable }, 503);
-    const verification = await admin.rpc("check_player_setup_mailbox_code", {
-      candidate_user: user.id, candidate_email: user.email, candidate_digest: digest,
+    const pending = digestSetupMailboxCode(user.id, user.email, `smtp-pending:${token}`);
+    const digest = digestSetupMailboxCode(user.id, user.email, `smtp-verified:${token}:${mailboxCode}`);
+    if (!pending || !digest) return respond({ error: setupUnavailable }, 503);
+    const proofDetails = {
+      candidate_user: user.id, candidate_email: user.email, pending_digest: pending, proof_digest: digest,
+    };
+    const attempt = await admin.rpc("advance_player_setup_smtp_code", {
+      ...proofDetails, verified_issued_at: null,
     } as never);
-    if (verification.error) return respond({ error: setupUnavailable }, 503);
-    if (verification.data !== true) {
-      return respond({
-        error: "That verification code is incorrect, expired, or has too many attempts. Use the latest code or request a new one.",
-      }, 400);
+    if (attempt.error) return respond({ error: setupUnavailable }, 503);
+    const attemptState: unknown = attempt.data;
+    if (typeof attemptState !== "string" || attemptState === "invalid") {
+      return respond({ error: invalidCode }, 400);
+    }
+    if (attemptState !== "verified") {
+      const proof = await auth.auth.verifyOtp({ type: "email", email: user.email, token: mailboxCode });
+      if (proof.error || proof.data.user?.id !== user.id || proof.data.user?.email !== user.email) {
+        return respond({ error: invalidCode }, 400);
+      }
+      // The OTP Auth session stays in this request. The verified proof is
+      // consumed transactionally with the username and password instead.
+      const marked = await admin.rpc("advance_player_setup_smtp_code", {
+        ...proofDetails, verified_issued_at: attemptState,
+      } as never);
+      if (marked.error) return respond({ error: setupUnavailable }, 503);
+      const markedState: unknown = marked.data;
+      if (markedState !== "verified") return respond({ error: invalidCode }, 400);
     }
 
     // Auth updates these attributes in one transaction. The database trigger

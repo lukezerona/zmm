@@ -4,7 +4,7 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:
 import { createClient } from "@supabase/supabase-js";
 
 let adminClient: ReturnType<typeof createClient> | null = null;
-let authClient: ReturnType<typeof createClient> | null = null;
+let authClient: ReturnType<typeof createRequestAuthClient> = null;
 
 function getSupabaseUrl() {
   return process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -139,21 +139,23 @@ export function getSupabaseAdmin() {
   return adminClient;
 }
 
-export function getServerAuthClient() {
+export function createRequestAuthClient() {
   const supabaseUrl = getSupabaseUrl();
   const publishableKey = getPublishableKey();
 
   if (!supabaseUrl || !publishableKey) return null;
 
-  if (!authClient) {
-    authClient = createClient(supabaseUrl, publishableKey, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-        detectSessionInUrl: false,
-      },
-    });
-  }
+  return createClient(supabaseUrl, publishableKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+      detectSessionInUrl: false,
+    },
+  });
+}
+
+export function getServerAuthClient() {
+  authClient ??= createRequestAuthClient();
 
   return authClient;
 }

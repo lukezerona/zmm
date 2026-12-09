@@ -1,6 +1,4 @@
-import { randomInt } from "node:crypto";
-import { setupMailboxCodeLength } from "@/lib/player-account-setup";
-import { digestSetupMailboxCode, getServerAuthClient, getSupabaseAdmin, invokeSecretEdgeFunction } from "@/lib/supabase-server";
+import { createRequestAuthClient, digestSetupMailboxCode, getSupabaseAdmin } from "@/lib/supabase-server";
 
 export const runtime = "nodejs";
 
@@ -18,7 +16,7 @@ export async function POST(request: Request) {
   const token = request.headers.get("authorization")?.match(/^Bearer ([^\s]+)$/i)?.[1];
   if (!token) return respond({ error: "Open your invitation or request a new setup link." }, 401);
 
-  const auth = getServerAuthClient();
+  const auth = createRequestAuthClient();
   const admin = getSupabaseAdmin();
   if (!auth || !admin) return respond({ error: unavailable }, 503);
 
@@ -29,8 +27,7 @@ export async function POST(request: Request) {
       return respond({ error: "Open your invitation or request a new setup link." }, 401);
     }
 
-    const code = String(randomInt(10 ** setupMailboxCodeLength)).padStart(setupMailboxCodeLength, "0");
-    const digest = digestSetupMailboxCode(user.id, user.email, code);
+    const digest = digestSetupMailboxCode(user.id, user.email, `smtp-pending:${token}`);
     if (!digest) return respond({ error: unavailable }, 503);
 
     // A service-only database function checks identity, eligibility and the
@@ -46,10 +43,22 @@ export async function POST(request: Request) {
       return respond({ error: "This invitation is no longer available for account setup." }, 409);
     }
 
-    const result = await invokeSecretEdgeFunction<{ sent: boolean }>("send-setup-code", { email: user.email, code });
-    return result.response.ok && result.payload.sent
-      ? respond({ ok: true })
-      : respond({ error: unavailable }, 503);
+    const allowedOrigin = new URL(request.url).origin === "http://localhost:3000"
+      ? "http://localhost:3000"
+      : "https://zeronagames.vercel.app";
+    const { error: sendError } = await auth.auth.signInWithOtp({
+      email: user.email,
+      options: {
+        shouldCreateUser: false,
+        emailRedirectTo: new URL("/accept-invite?setup-code=1", allowedOrigin).href,
+      },
+    });
+    if (!sendError) return respond({ ok: true });
+    console.error("[auth] Could not send the setup code via Supabase Auth", { code: sendError.code });
+    if (sendError.status === 429) {
+      return respond({ error: "Wait a minute before requesting another code." }, 429);
+    }
+    return respond({ error: unavailable }, 503);
   } catch {
     return respond({ error: unavailable }, 503);
   }
