@@ -7,6 +7,7 @@ import { ChevronRight, Radio, Trophy } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { TournamentModel } from "../bracket/bracket-types";
 import type { MarchMadnessGameDay } from "./game-day";
+import { LeaderboardRank } from "./leaderboard-rank";
 import { OverflowName } from "./overflow-name";
 import {
   buildMasterTeamOrder,
@@ -14,6 +15,8 @@ import {
 } from "./tournament-bracket-canvas";
 import { LeaderboardEntry, TournamentGame } from "./tournament-types";
 import styles from "./march-madness.module.css";
+
+const MAX_STANDING_PREVIEW_ROWS = 10;
 
 function StandingPreviewRow({
   entry,
@@ -37,7 +40,7 @@ function StandingPreviewRow({
       }`}
       aria-description={isCurrentUser ? "Your bracket" : undefined}
     >
-      <span className={styles.mobileStandingRank}>{entry.rank}</span>
+      <LeaderboardRank rank={entry.rank} className={styles.mobileStandingRank} />
       <div className={styles.mobileStandingIdentity}>
         <strong className={paymentDue ? styles.paymentDueName : ""}>
           {onViewBracket ? (
@@ -139,9 +142,14 @@ export function MobileTournamentOverview({
   onViewLeaderboard: () => void;
 }) {
   const teamOrder = useMemo(() => buildMasterTeamOrder(model), [model]);
-  const topRows = leaderboardRows.slice(0, 3);
+  const topRows = leaderboardRows
+    .filter((entry) => entry.rank >= 1 && entry.rank <= 3)
+    .slice(0, MAX_STANDING_PREVIEW_ROWS);
+  const topBracketIds = new Set(topRows.map((entry) => entry.bracketId));
   const yourRows = currentUserId
-    ? leaderboardRows.filter((entry) => entry.ownerUserId === currentUserId)
+    ? leaderboardRows
+        .filter((entry) => entry.ownerUserId === currentUserId && !topBracketIds.has(entry.bracketId))
+        .slice(0, MAX_STANDING_PREVIEW_ROWS - topRows.length)
     : [];
   const hasGames = gameDay.games.length > 0;
 
