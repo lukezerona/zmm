@@ -11,7 +11,7 @@ const { outputText } = ts.transpileModule(source, {
 const deadline = "2026-03-19T16:15:00Z";
 const early24HourTime = "2026-03-18T16:15:00.000Z";
 
-function createHarness() {
+function createHarness(approved = true) {
   const profiles = ["not-started", "blank", "complete"].map((id) => ({
     user_id: id,
     username: id,
@@ -30,6 +30,7 @@ function createHarness() {
   const tables = {
     espn_sync_config: [{ source: "mens-college-basketball", season_year: 2026, lifecycle_override: "picks_open", entry_deadline_override: deadline }],
     espn_games: [],
+    tournament_launches: approved ? [{ season_year: 2026, approved_at: "2026-03-15T00:00:00Z" }] : [],
     profiles,
     brackets,
     bracket_reminder_deliveries: deliveries,
@@ -108,6 +109,14 @@ function createHarness() {
     },
   };
 }
+
+test("reminders skip a ready field that the commissioner has not opened", async () => {
+  const fixture = createHarness(false);
+  const result = await fixture.run(early24HourTime);
+  assert.equal(result.status, "skipped");
+  assert.match(result.reason, /commissioner/);
+  assert.equal(fixture.messages.length, 0);
+});
 
 test("sends the new copy only to an account with no bracket this season, at the 24-hour threshold", async () => {
   const h = createHarness();

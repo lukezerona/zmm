@@ -245,7 +245,7 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
         setHistorySeasonYear(requestedSeasonYear);
         setHistoryYears(archivedYears);
         setBackToCurrentHref(
-          archiveLifecycle.phase === "picks_open"
+          archiveLifecycle.phase === "picks_open" || (archiveLifecycle.phase === "setup" && archiveLifecycle.fieldReady)
             ? MARCH_MADNESS_PATH
             : archiveLifecycle.seasonYear !== null && archiveLifecycle.fieldReady
               ? getMarchMadnessSpreadsheetPath()
@@ -285,6 +285,10 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
 
       if (lifecycle.phase === "picks_open") {
         router.replace(MARCH_MADNESS_PICKS_PATH);
+        return true;
+      }
+      if (lifecycle.phase === "setup" && lifecycle.fieldReady) {
+        router.replace(MARCH_MADNESS_PATH);
         return true;
       }
 
@@ -420,6 +424,10 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
 
       if (lifecycle.phase === "picks_open") {
         router.replace(MARCH_MADNESS_PICKS_PATH);
+        return true;
+      }
+      if (lifecycle.phase === "setup" && lifecycle.fieldReady) {
+        router.replace(MARCH_MADNESS_PATH);
         return true;
       }
 

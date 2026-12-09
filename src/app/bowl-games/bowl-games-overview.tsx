@@ -13,7 +13,7 @@ import { isCommissionerUser } from "@/lib/commissioner";
 import { supabase } from "@/lib/supabase";
 import { BOWL_GAMES_PATH, BOWL_HISTORY_PATH, BOWL_PICKS_PATH, BOWL_SIGN_IN_PATH, BOWL_START_PATH, getBowlHistoryPath, getBowlSpreadsheetPath } from "@/lib/tournament-navigation";
 import { getTournamentStartingPath } from "@/lib/tournament-preference";
-import { buildZBowlLeaderboard, deriveZBowlBoard, deriveZBowlResults, getConfirmedZBowlPlayoffMatchups, getZBowlPickOutcomes, isZBowlLocked, type ZBowlGame, type ZBowlSeason, type ZBowlStandings } from "@/lib/zbowl";
+import { areZBowlPicksOpen, buildZBowlLeaderboard, deriveZBowlBoard, deriveZBowlResults, getConfirmedZBowlPlayoffMatchups, getZBowlPickOutcomes, isZBowlLocked, type ZBowlGame, type ZBowlSeason, type ZBowlStandings } from "@/lib/zbowl";
 import { archivedBowlSeasons, bowlSeasonGames, bowlStandings, currentBowlSeason } from "./bowl-games-data";
 import { BowlGamesHeader } from "./bowl-games-header";
 import type { AccountSignOutScope } from "../zmm/account-menu";
@@ -133,11 +133,16 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
     let canceled = false;
     let refreshId = 0;
     let metadataChannel: ReturnType<NonNullable<typeof supabase>["channel"]> | undefined;
+    let metadataTimer: number | undefined;
+    let waitingForOpening = false;
 
     function selectSeason(available: ZBowlSeason[]) {
       setSeasons(available);
       const requested = available.find((item) => item.season_year === requestedSeasonYear);
-      const key = (requested ?? (requiresExactSeason ? undefined : available[0]))?.season_key ?? "";
+      const chosen = requested ?? (requiresExactSeason ? undefined : available[0]);
+      waitingForOpening = Boolean(chosen && !chosen.is_practice && !chosen.picks_approved &&
+        !isZBowlLocked(chosen, Date.now()));
+      const key = chosen?.season_key ?? "";
       if (key !== selectedSeasonRef.current) {
         selectedSeasonRef.current = key;
         setSelected(master);
@@ -194,12 +199,14 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
           ? (currentLocked ? getBowlSpreadsheetPath() : BOWL_GAMES_PATH)
           : null);
       }
-      setHistoryPicksDeadline(isHistory && !currentLocked ? current.data?.entries_lock_at ?? null : null);
+      setHistoryPicksDeadline(isHistory && current.data && areZBowlPicksOpen(current.data, Date.now())
+        ? current.data.entries_lock_at : null);
       setLoading(false);
       if (!isArchive) {
         metadataChannel = client.channel("zbowl-published-seasons")
           .on("postgres_changes", { event: "*", schema: "public", table: "zbowl_seasons" }, refreshMetadata)
           .subscribe((status) => { if (status === "SUBSCRIBED") refreshMetadata(); });
+        metadataTimer = window.setInterval(() => { if (waitingForOpening) refreshMetadata(); }, 30_000);
         document.addEventListener("visibilitychange", refreshMetadata);
         window.addEventListener("focus", refreshMetadata);
         window.addEventListener("online", refreshMetadata);
@@ -216,6 +223,7 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
       document.removeEventListener("visibilitychange", refreshMetadata);
       window.removeEventListener("focus", refreshMetadata);
       window.removeEventListener("online", refreshMetadata);
+      window.clearInterval(metadataTimer);
       if (client && metadataChannel) void client.removeChannel(metadataChannel);
     };
   }, [isArchive, isHistory, requestedSeasonYear, requiresExactSeason, router, useStartingScreen, view]);
@@ -314,12 +322,16 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
     router.replace(getTournamentStartingPath("bowl-games", standings.locked));
   }, [error, loading, loadingStandings, router, standings.locked, useStartingScreen]);
 
-  const picksOpen = Boolean(active && deadline && !standings.locked && elapsedDeadline !== deadline);
+  const beforeCutoff = Boolean(active && deadline && !standings.locked && elapsedDeadline !== deadline);
+  const picksOpen = beforeCutoff && (season?.is_practice === true || season?.picks_approved === true);
+  const awaitingApproval = beforeCutoff && !picksOpen;
   const showPicksLink = view === "central" && picksOpen && !error;
   const redirectToPicks = view === "spreadsheet" && !isArchive && picksOpen && !error;
+  const redirectToPreview = view === "spreadsheet" && !isArchive && awaitingApproval && !error;
   useEffect(() => {
     if (redirectToPicks) router.replace(BOWL_PICKS_PATH);
-  }, [redirectToPicks, router]);
+    else if (redirectToPreview) router.replace(BOWL_GAMES_PATH);
+  }, [redirectToPicks, redirectToPreview, router]);
 
   const rows = useMemo(() => buildZBowlLeaderboard(active?.games ?? [], standings), [active?.games, standings]);
   const selectedEntry = standings.locked && selected !== master ? standings.entries.find((entry) => entry.id === selected) : undefined;
@@ -395,7 +407,7 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
     archiveYear={archiveYear} spreadsheetAvailable={isHistory ? Boolean(season) : standings.locked}
     historyHref={historyHref} onSignOut={signOut} />;
 
-  if (loading || redirectToPicks || (useStartingScreen && !error)) return <GameLoadingScreen game="bowl-games" />;
+  if (loading || redirectToPicks || redirectToPreview || (useStartingScreen && !error)) return <GameLoadingScreen game="bowl-games" />;
 
   if (view === "spreadsheet") {
     const archiveUnavailable = requiresExactSeason && !season;
@@ -444,6 +456,9 @@ export function BowlGamesOverview({ view, requestedSeasonYear = null, useStartin
         </nav>
       )}
       <div className={isCentral ? styles.centralContent : styles.historyContent}>
+        {isCentral && awaitingApproval && !error && (
+          <p className={styles.practiceNotice} role="status">The schedule is ready. Picks open after the commissioner approves it.</p>
+        )}
         {isCentral ? !mobileViewport && (
           <section className={zmm.hero}>
             <div><h1>Welcome back, <em>@{username}</em>.</h1></div>

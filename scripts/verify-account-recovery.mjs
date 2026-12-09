@@ -665,8 +665,8 @@ test("Z-Bowl keeps the picks shortcut out of the tournament headers", () => {
 test("Z-Bowl picks respect the cutoff, delete only extras, and show the right save confirmation", async (t) => {
   const deadline = "2026-12-07T07:00:00Z";
   const end = Date.parse(deadline);
-  function setup(start, savedEntries = [], { games = [], practice = false, saveError = false, startingScreen = "brackets", deferFirstInsert = false } = {}) {
-    const season = { entries_lock_at: deadline, season_key: "replay", is_practice: practice };
+  function setup(start, savedEntries = [], { games = [], practice = false, approved = true, saveError = false, startingScreen = "brackets", deferFirstInsert = false } = {}) {
+    const season = { entries_lock_at: deadline, season_key: "replay", is_practice: practice, picks_approved: approved };
     let now = start;
     let tick;
     let departure;
@@ -1580,25 +1580,28 @@ test("starting screens are stored separately and Z-Bowl respects the spreadsheet
   assert.equal(listeners.size, 0);
 });
 
-test("Z-Bowl shows the return-to-picks links only before lock and preserves spreadsheet routing", async () => {
+test("Z-Bowl only links to the picks editor after approval and before lock, with archives unchanged", async () => {
   const rules = bowlRules;
   const now = Date.parse("2026-12-07T12:00:00Z");
   const archived = { season_key: "archive", season_year: 2025, entries_lock_at: "2025-12-15T17:00:00Z" };
-  for (const { view = "spreadsheet", locked, requestedSeasonYear, shouldRedirect, unavailable, mobile = false, noCurrent = false } of [
+  for (const { view = "spreadsheet", locked, approved = true, requestedSeasonYear, shouldRedirect, unavailable, mobile = false, noCurrent = false } of [
     { view: "central", locked: false },
+    { view: "central", locked: false, approved: false },
     { view: "central", locked: true },
     { view: "central", locked: false, mobile: true },
     { view: "central", locked: true, mobile: true },
     { view: "history", locked: false, mobile: true },
+    { view: "history", locked: false, approved: false },
     { view: "history", locked: true, mobile: false },
     { locked: false, requestedSeasonYear: null, shouldRedirect: true },
+    { locked: false, approved: false, requestedSeasonYear: null, shouldRedirect: "/z-bowl" },
     { locked: true, requestedSeasonYear: null, shouldRedirect: false },
     { locked: false, requestedSeasonYear: 2025, shouldRedirect: false },
     { locked: true, requestedSeasonYear: 2025 },
     { requestedSeasonYear: 2025, noCurrent: true },
     { locked: false, requestedSeasonYear: 2024, shouldRedirect: false, unavailable: true },
   ]) {
-    const current = { season_key: "current", season_year: 2026, entries_lock_at: locked
+    const current = { season_key: "current", season_year: 2026, picks_approved: approved, entries_lock_at: locked
       ? "2026-12-07T12:00:00Z" : "2026-12-08T12:00:00Z" };
     const routes = [];
     const loadedSchedules = [];
@@ -1646,7 +1649,7 @@ test("Z-Bowl shows the return-to-picks links only before lock and preserves spre
       Date: class extends Date { static now() { return now; } },
       document: { ...events, hidden: false },
       navigator: { onLine: false },
-      window: { ...events, requestAnimationFrame() {}, cancelAnimationFrame() {}, setTimeout() {} },
+      window: { ...events, requestAnimationFrame() {}, cancelAnimationFrame() {}, setTimeout() {}, setInterval() {}, clearInterval() {} },
     }, "BowlGamesOverview");
     const props = { view, requestedSeasonYear };
     ui.render(props);
@@ -1656,11 +1659,11 @@ test("Z-Bowl shows the return-to-picks links only before lock and preserves spre
     assert.deepEqual(routes, []);
     const screen = ui.render(props);
     await ui.runEffects();
-    assert.deepEqual(routes, shouldRedirect ? ["/bowl-game-selection"] : []);
+    assert.deepEqual(routes, shouldRedirect ? [typeof shouldRedirect === "string" ? shouldRedirect : "/bowl-game-selection"] : []);
     if (view === "central") {
       const elements = nodes(screen);
       const links = elements.filter(({ props }) => props.href === "/bowl-game-selection");
-      assert.equal(links.length, locked ? 0 : mobile ? 1 : 2);
+      assert.equal(links.length, locked || !approved ? 0 : mobile ? 1 : 2);
       assert.ok(links.every(({ props }) => props.children.includes(" Back to Bracket Creation")));
       const tabs = elements.find(({ props }) => props["aria-label"] === "Tournament Central sections");
       assert.equal(Boolean(tabs), mobile);
@@ -1682,7 +1685,7 @@ test("Z-Bowl shows the return-to-picks links only before lock and preserves spre
       assert.equal(Boolean(historyTabs), mobile);
       assert.equal(elements.find(({ type }) => type === "history-summary").props.seasonYear, 2025);
       assert.equal(elements.find(({ type }) => type === "bowl-header").props.archiveYear, 2025);
-      assert.equal(elements.some(({ props }) => props.href === "/bowl-game-selection"), !locked);
+      assert.equal(elements.some(({ props }) => props.href === "/bowl-game-selection"), !locked && approved);
       assert.equal(elements.find(({ type }) => type === "bowl-leaderboard").props.onRefresh, undefined);
       if (mobile) {
         const buttons = nodes(historyTabs).filter(({ type }) => type === "button");
@@ -1824,7 +1827,7 @@ test("home routing validates each saved bracket and never opens the current spre
         loads.push(table);
         const filters = new Map();
         const rows = {
-          zbowl_seasons: { season_key: "official", entries_lock_at: iso(now + (bowlPhase === "open" ? 1000 : -1000)) },
+          zbowl_seasons: { season_key: "official", picks_approved: true, entries_lock_at: iso(now + (bowlPhase === "open" ? 1000 : -1000)) },
           zbowl_games: { status: bowlPhase === "final" ? "final" : "scheduled" },
           brackets: saved, zbowl_entries: saved, espn_games: zmmGames, tournament_region_pairings: pairing,
         }[table];

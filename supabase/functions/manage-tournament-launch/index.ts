@@ -443,11 +443,12 @@ function publicStatus(input: {
 }) {
   const { evaluation, launch } = input;
   return {
-    ready: evaluation.ready && (!input.bowl || input.deliveryEnabled === true),
+    ready: evaluation.ready,
+    deliveryEnabled: input.deliveryEnabled !== false,
     issues: input.bowl && !input.deliveryEnabled
       ? [...evaluation.issues, "Z-Bowl email delivery is disabled in this environment. Preview is available."]
       : evaluation.issues,
-    ...(input.bowl ? { approvalToken: evaluation.signature } : {}),
+    approvalToken: evaluation.signature,
     seasonYear: evaluation.seasonYear,
     entryDeadline: evaluation.entryDeadline?.toISOString() ?? null,
     fieldReadyAt: launch?.field_ready_at ?? null,
@@ -471,8 +472,40 @@ function publicStatus(input: {
   };
 }
 
+async function ensureLaunchReview(
+  admin: SupabaseClient, launchTable: LaunchTable,
+  evaluation: FieldEvaluation, prior: LaunchRow | null,
+) {
+  if (prior?.approved_at || (prior && prior.field_signature === evaluation.signature)) return prior;
+  if (!evaluation.signature) return null;
+  const now = new Date().toISOString();
+  const review = {
+    season_year: evaluation.seasonYear,
+    field_signature: evaluation.signature,
+    field_ready_at: now,
+    commissioner_notification_idempotency_key: crypto.randomUUID(),
+    commissioner_notified_at: null,
+    commissioner_message_id: null,
+    field_change_idempotency_key: crypto.randomUUID(),
+    last_error: null,
+    updated_at: now,
+  };
+  // A review refresh cannot undo an approval, even if the scheduler and
+  // commissioner submit simultaneously.
+  const result = prior
+    ? await admin.from(launchTable).update(review)
+      .eq("season_year", evaluation.seasonYear).eq("field_signature", prior.field_signature)
+      .is("approved_at", null).select("*").maybeSingle()
+    : await admin.from(launchTable).upsert(review, { onConflict: "season_year", ignoreDuplicates: true })
+      .select("*").maybeSingle();
+  if (result.error) throw result.error;
+  return (result.data as LaunchRow | null) ?? await loadLaunch(admin, evaluation.seasonYear, launchTable);
+}
+
 const handler = {
-  fetch: withSupabase({ auth: ["secret"] }, async (req, ctx) => {
+  // The table names and shapes in this legacy function are checked by its
+  // database migrations, not a generated client schema.
+  fetch: withSupabase<any>({ auth: ["secret"] }, async (req, ctx) => {
     if (req.method !== "POST") {
       return Response.json(
         { error: "Method not allowed." },
@@ -491,9 +524,6 @@ const handler = {
       const deliveryEnabled = !bowl || (mode !== "preview" && await bowlDeliveryEnabled(ctx.supabaseAdmin));
       if (bowl && mode === "check" && !deliveryEnabled) {
         return Response.json({ status: "skipped", reason: "Z-Bowl email delivery is disabled." });
-      }
-      if (bowl && mode === "send" && !deliveryEnabled) {
-        return Response.json({ error: "Z-Bowl email delivery is disabled." }, { status: 409 });
       }
       if (bowl && mode === "email-health") return Response.json({ error: "The email health check is shared." }, { status: 400 });
       const config = await loadCommunicationConfig(ctx.supabaseAdmin);
@@ -535,7 +565,7 @@ const handler = {
       );
 
       if (mode === "check") {
-        const changed = Boolean(launch?.launch_completed_at && evaluation.signature && launch.field_signature !== evaluation.signature);
+        const changed = Boolean(launch?.approved_at && evaluation.signature && launch.field_signature !== evaluation.signature);
         const bowlScheduleChangedBeforeLock = bowl && changed && evaluation.entryDeadline && evaluation.entryDeadline > new Date();
         if (!(evaluation.ready || bowlScheduleChangedBeforeLock) || !evaluation.signature || !evaluation.summary) {
           return Response.json(publicStatus({
@@ -549,7 +579,7 @@ const handler = {
         }
 
         if (
-          launch?.launch_completed_at &&
+          launch?.approved_at &&
           launch.field_signature !== evaluation.signature
         ) {
           if (!launch.field_changed_after_launch_at) {
@@ -570,7 +600,7 @@ const handler = {
                 field_changed_after_launch_at: changedAt,
                 field_change_message_id: messageId,
                 last_error:
-                  "The tournament field changed after the family announcement.",
+                  "The tournament field changed after picks were approved.",
                 updated_at: changedAt,
               })
               .eq("season_year", evaluation.seasonYear);
@@ -589,7 +619,7 @@ const handler = {
                 ...evaluation,
                 ready: false,
                 issues: [
-                  "The field changed after the family announcement. Manual review is required.",
+                  "The field changed after picks were approved. Manual review is required.",
                 ],
               },
               launch,
@@ -600,40 +630,9 @@ const handler = {
           }, { status: 409 });
         }
 
+        launch = await ensureLaunchReview(ctx.supabaseAdmin, launchTable, evaluation, launch);
         if (!launch || launch.field_signature !== evaluation.signature) {
-          const now = new Date().toISOString();
-          const { data, error } = await ctx.supabaseAdmin
-            .from(launchTable)
-            .upsert({
-              season_year: evaluation.seasonYear,
-              field_signature: evaluation.signature,
-              field_ready_at: now,
-              commissioner_notification_idempotency_key: crypto.randomUUID(),
-              commissioner_notified_at: null,
-              commissioner_message_id: null,
-              approved_by: null,
-              approved_at: null,
-              launch_started_at: null,
-              launch_completed_at: null,
-              recipient_count: 0,
-              sent_count: 0,
-              failed_count: 0,
-              field_changed_after_launch_at: null,
-              field_change_idempotency_key: crypto.randomUUID(),
-              field_change_message_id: null,
-              last_error: null,
-              updated_at: now,
-            }, { onConflict: "season_year" })
-            .select("*")
-            .single();
-          if (error || !data) {
-            throw new Error(
-              `Launch review could not be initialized: ${
-                error?.message ?? "missing row"
-              }`,
-            );
-          }
-          launch = data as LaunchRow;
+          return Response.json({ error: "The schedule changed while preparing review. The next check will revalidate it." }, { status: 409 });
         }
 
         if (!launch.commissioner_notified_at) {
@@ -697,10 +696,10 @@ const handler = {
       if (mode !== "send") {
         return Response.json({ error: "Invalid mode." }, { status: 400 });
       }
-      if (bowl && launch?.launch_completed_at) {
+      if (launch?.launch_completed_at) {
         return Response.json(publicStatus({ bowl, deliveryEnabled, evaluation, launch, recipientCount: launch.recipient_count, familyPreview: preview }));
       }
-      if (bowl && (!evaluation.signature || body.approvalToken !== evaluation.signature)) {
+      if (!evaluation.signature || body.approvalToken !== evaluation.signature) {
         return Response.json({ error: "The schedule changed. Refresh and review the opening email again." }, { status: 409 });
       }
       if (
@@ -714,17 +713,6 @@ const handler = {
           issues: evaluation.issues,
         }, { status: 409 });
       }
-      if (!launch || launch.field_signature !== evaluation.signature) {
-        return Response.json({
-          error:
-            "The finalized field must be checked and emailed to the commissioner before approval.",
-        }, { status: 409 });
-      }
-      if (!launch.commissioner_notified_at) {
-        return Response.json({
-          error: "The commissioner review email has not been delivered yet.",
-        }, { status: 409 });
-      }
       if (
         typeof body.approvedBy !== "string" ||
         !/^[0-9a-f-]{36}$/i.test(body.approvedBy)
@@ -734,21 +722,42 @@ const handler = {
         });
       }
 
-      const startedAt = launch.launch_started_at ?? new Date().toISOString();
-      const approvedAt = launch.approved_at ?? new Date().toISOString();
-      const { error: approvalError } = await ctx.supabaseAdmin
-        .from(launchTable)
-        .update({
-          approved_by: body.approvedBy,
-          approved_at: approvedAt,
-          launch_started_at: startedAt,
-          recipient_count: recipients.length,
-          launch_completed_at: null,
-          last_error: null,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("season_year", evaluation.seasonYear);
-      if (approvalError) throw approvalError;
+      launch = await ensureLaunchReview(ctx.supabaseAdmin, launchTable, evaluation, launch);
+      if (!launch || launch.field_signature !== evaluation.signature) {
+        return Response.json({ error: "The field changed after approval. Review it before retrying the announcement." }, { status: 409 });
+      }
+      if (!launch.approved_at) {
+        const now = new Date().toISOString();
+        if (!evaluation.entryDeadline || evaluation.entryDeadline <= new Date(now)) {
+          return Response.json({ error: "The entry deadline has passed. Picks cannot be opened." }, { status: 409 });
+        }
+        const { error: approvalError } = await ctx.supabaseAdmin.from(launchTable)
+          .update({
+            approved_by: body.approvedBy,
+            approved_at: now,
+            launch_started_at: now,
+            recipient_count: recipients.length,
+            last_error: null,
+            updated_at: now,
+          })
+          .eq("season_year", evaluation.seasonYear)
+          .eq("field_signature", evaluation.signature)
+          .is("approved_at", null);
+        if (approvalError) throw approvalError;
+        launch = await loadLaunch(ctx.supabaseAdmin, evaluation.seasonYear, launchTable);
+        if (!launch?.approved_at || launch.field_signature !== evaluation.signature) {
+          return Response.json({ error: "The schedule changed. Refresh and review the field again." }, { status: 409 });
+        }
+      }
+      if (!deliveryEnabled) {
+        return Response.json({
+          status: "opened_announcement_paused",
+          ...publicStatus({ bowl, deliveryEnabled, evaluation, launch, recipientCount: recipients.length, familyPreview: preview }),
+        });
+      }
+      if (launch.launch_completed_at) {
+        return Response.json(publicStatus({ bowl, deliveryEnabled, evaluation, launch, recipientCount: launch.recipient_count, familyPreview: preview }));
+      }
 
       const failures: { userId: string; error: string }[] = [];
       let sentThisRun = 0;
@@ -842,10 +851,11 @@ const handler = {
       const { data: deliveries, error: deliveryCountError } = await ctx
         .supabaseAdmin
         .from(deliveryTable)
-        .select("sent_at")
+        .select("user_id, sent_at")
         .eq("season_year", evaluation.seasonYear);
       if (deliveryCountError) throw deliveryCountError;
-      const sentCount = (deliveries ?? []).filter((row) => row.sent_at).length;
+      const recipientIds = new Set(recipients.map((recipient) => recipient.userId));
+      const sentCount = (deliveries ?? []).filter((row) => row.sent_at && recipientIds.has(row.user_id)).length;
       const failedCount = recipients.length - sentCount;
       const completedAt = failedCount === 0 ? new Date().toISOString() : null;
       const { error: finishError } = await ctx.supabaseAdmin

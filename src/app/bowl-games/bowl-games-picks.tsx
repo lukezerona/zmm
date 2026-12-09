@@ -10,10 +10,10 @@ import { tournamentReturnHref } from "@/lib/auth-navigation";
 import { isCommissionerUser } from "@/lib/commissioner";
 import { formatEntryCountdown } from "@/lib/entry-countdown";
 import { supabase } from "@/lib/supabase";
-import { BOWL_HISTORY_PATH, BOWL_PICKS_PATH, BOWL_SIGN_IN_PATH } from "@/lib/tournament-navigation";
+import { BOWL_GAMES_PATH, BOWL_HISTORY_PATH, BOWL_PICKS_PATH, BOWL_SIGN_IN_PATH } from "@/lib/tournament-navigation";
 import { getBowlStartingEntryPath } from "@/lib/tournament-preference";
 import {
-  changeZBowlPick, deriveZBowlBoard, getZBowlMissingPicks, isZBowlLocked, isZBowlTiebreakValid, scoreZBowlEntry, zbowlMaxPoints,
+  areZBowlPicksOpen, changeZBowlPick, deriveZBowlBoard, getZBowlMissingPicks, isZBowlLocked, isZBowlTiebreakValid, scoreZBowlEntry, zbowlMaxPoints,
   type ZBowlEntry, type ZBowlGame, type ZBowlSeason,
   type ZBowlTeam,
 } from "@/lib/zbowl";
@@ -137,6 +137,10 @@ export default function BowlGamesPage() {
       }
       if (isZBowlLocked(season, Date.now())) {
         router.replace(getBowlStartingEntryPath());
+        return;
+      }
+      if (!areZBowlPicksOpen(season, Date.now())) {
+        router.replace(BOWL_GAMES_PATH);
         return;
       }
       const [games, ownEntries] = await Promise.all([

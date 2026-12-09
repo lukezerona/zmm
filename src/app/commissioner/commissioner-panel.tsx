@@ -88,6 +88,7 @@ type TournamentLaunchStatus = {
   launchStartedAt: string | null;
   launchCompletedAt: string | null;
   approvalToken?: string | null;
+  deliveryEnabled?: boolean;
   recipientCount: number;
   sentCount: number;
   failedCount: number;
@@ -552,11 +553,12 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
 
   async function sendTournamentLaunchEmail() {
     if (!launchStatus?.ready || launchStatus.launchCompletedAt) return;
-    const confirmed = window.confirm(
-      `Send the ${launchStatus.seasonYear} ${shortName} brackets-open email to ${launchStatus.recipientCount} Zerona Games account${
-        launchStatus.recipientCount === 1 ? "" : "s"
-      }? This announcement cannot be recalled.`,
-    );
+    const recipients = `${launchStatus.recipientCount} Zerona Games account${launchStatus.recipientCount === 1 ? "" : "s"}`;
+    const confirmed = window.confirm(launchStatus.approvedAt
+      ? `Retry the ${shortName} opening announcement for unsent recipients? Picks will stay open until the deadline.`
+      : launchStatus.deliveryEnabled === false
+      ? `Open ${shortName} picks now? Email delivery is paused, so the announcement will not be sent yet.`
+      : `Open ${shortName} picks now and send the announcement to ${recipients}? Picks open immediately, even if an email needs to be retried.`);
     if (!confirmed) return;
 
     setLaunchSending(true);
@@ -590,9 +592,11 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
       }
       setLaunchStatus(payload);
       setLaunchMessage(
-        payload.failedCount > 0
-          ? `${payload.sentCount} sent; ${payload.failedCount} still need another attempt.`
-          : `Announcement sent to ${payload.sentCount} ZMM accounts.`,
+        payload.deliveryEnabled === false
+          ? "Picks are open. The announcement is pending while email delivery is paused."
+          : payload.failedCount > 0
+          ? `Picks are open. ${payload.sentCount} sent; ${payload.failedCount} still need another attempt.`
+          : `Picks are open. Announcement sent to ${payload.sentCount} Zerona Games accounts.`,
       );
     } catch (sendError) {
       setLaunchMessage(
@@ -709,6 +713,8 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
               ? "Checking"
               : launchStatus?.launchCompletedAt
               ? "Announcement sent"
+              : launchStatus?.approvedAt
+              ? "Approved · announcement pending"
               : launchStatus?.commissionerNotifiedAt
               ? "Waiting for your approval"
               : launchStatus?.ready
@@ -751,11 +757,11 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
               </div>
             </div>
 
-            {!launchStatus.ready && launchStatus.issues.length > 0 && (
+            {launchStatus.issues.length > 0 && (
               <div className={styles.launchIssues}>
                 <AlertTriangle size={18} aria-hidden="true" />
                 <div>
-                  <strong>The opening email is locked for now.</strong>
+                  <strong>{launchStatus.ready ? "Delivery notice" : "Picks can’t be opened yet."}</strong>
                   <ul>
                     {launchStatus.issues.map((issue) => (
                       <li key={issue}>{issue}</li>
@@ -767,9 +773,9 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
 
             {launchStatus.ready && !launchStatus.launchCompletedAt && (
               <p className={styles.launchExplanation}>
-                {shortName} emails you automatically after the {isBowl ? "schedule" : "field"} passes validation.
-                Review the bracket and the family message, then approve the
-                announcement here.
+                {launchStatus.approvedAt
+                  ? "Picks stay open until the cutoff. You can retry the announcement without reopening entries."
+                  : "Review the field and the family email before opening picks. You can approve here even if the review email hasn’t arrived."}
               </p>
             )}
 
@@ -802,9 +808,8 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
                 disabled={
                   launchSending ||
                   !launchStatus.ready ||
-                  !launchStatus.commissionerNotifiedAt ||
                   Boolean(launchStatus.launchCompletedAt) ||
-                  launchStatus.recipientCount === 0
+                  (Boolean(launchStatus.approvedAt) && launchStatus.deliveryEnabled === false)
                 }
               >
                 {launchSending ? (
@@ -817,10 +822,12 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
                   <Send size={17} aria-hidden="true" />
                 )}
                 {launchSending
-                  ? "Sending announcement"
-                  : launchStatus.failedCount > 0
-                  ? "Retry failed deliveries"
-                  : "Approve and send"}
+                  ? "Updating…"
+                  : launchStatus.approvedAt
+                  ? "Retry announcement"
+                  : launchStatus.deliveryEnabled === false
+                  ? "Open picks (email paused)"
+                  : "Open picks & send announcement"}
               </button>
             </div>
           </>

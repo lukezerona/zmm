@@ -29,14 +29,16 @@ export function selectLandingSport(
 
 async function loadBowlLandingState(client: SupabaseClient): Promise<BowlLandingState> {
   const { data: season, error } = await client.from("zbowl_seasons")
-    .select("season_key, entries_lock_at")
+    .select("season_key, entries_lock_at, picks_approved")
     .eq("published", true).eq("is_practice", false)
     .order("season_year", { ascending: false }).order("entries_lock_at", { ascending: false })
     .limit(1).maybeSingle();
   if (error) throw error;
   const deadline = Date.parse(season?.entries_lock_at ?? "");
   if (!season || !Number.isFinite(deadline)) return { phase: "setup", deadline: Infinity, seasonKey: null };
-  if (Date.now() < deadline) return { phase: "picks_open", deadline, seasonKey: season.season_key };
+  if (Date.now() < deadline) return {
+    phase: season.picks_approved === true ? "picks_open" : "setup", deadline, seasonKey: season.season_key,
+  };
   const { data: championship, error: finalError } = await client.from("zbowl_games").select("status")
     .eq("season_key", season.season_key).eq("is_championship", true).maybeSingle();
   if (finalError) throw finalError;

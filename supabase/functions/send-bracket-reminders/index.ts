@@ -156,7 +156,7 @@ function reminderSchedule(deadline: Date): ReminderSchedule[] {
   });
   const threeHoursBeforeLock = new Date(deadline.getTime() - 3 * 60 * 60 * 1_000);
 
-  return [
+  return ([
     {
       stage: "early",
       scheduledFor: easternWallTimeToUtc({ ...early, hour: 19, minute: 0 }),
@@ -175,7 +175,7 @@ function reminderSchedule(deadline: Date): ReminderSchedule[] {
         Math.min(finalMorning.getTime(), threeHoursBeforeLock.getTime()),
       ),
     },
-  ].sort((left, right) =>
+  ] satisfies ReminderSchedule[]).sort((left, right) =>
     left.scheduledFor.getTime() - right.scheduledFor.getTime()
   );
 }
@@ -407,7 +407,8 @@ async function sendBrevoEmail(input: {
 }
 
 const handler = {
-  fetch: withSupabase({ auth: ["secret"] }, async (req, ctx) => {
+  // This legacy handler uses dynamic table names without generated row types.
+  fetch: withSupabase<any>({ auth: ["secret"] }, async (req, ctx) => {
     if (req.method !== "POST") {
       return Response.json(
         { error: "Method not allowed." },
@@ -540,6 +541,14 @@ const handler = {
         reason: "Bracket entry is not currently open.",
         seasonYear,
       });
+    }
+
+    const approvalTable = bowl ? "zbowl_launches" : "tournament_launches";
+    const { data: approval, error: approvalError } = await ctx.supabaseAdmin
+      .from(approvalTable).select("approved_at").eq("season_year", seasonYear).maybeSingle();
+    if (approvalError) return Response.json({ error: "Tournament approval is unavailable." }, { status: 500 });
+    if (!approval?.approved_at) {
+      return Response.json({ status: "skipped", reason: "Picks have not been opened by the commissioner.", seasonYear });
     }
 
     const reminder = dueReminder(deadline, now);

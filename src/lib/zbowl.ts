@@ -9,6 +9,7 @@ export type ZBowlSeason = {
   label: string;
   is_practice: boolean;
   entries_lock_at: string;
+  picks_approved?: boolean;
 };
 
 export type ZBowlGame = {
@@ -314,4 +315,8 @@ export function compareZBowlScores(a: ReturnType<typeof scoreZBowlEntry>, b: Ret
 export function isZBowlLocked(season: ZBowlSeason, now: number) {
   const deadline = Date.parse(season.entries_lock_at);
   return !Number.isFinite(deadline) || now >= deadline;
+}
+
+export function areZBowlPicksOpen(season: ZBowlSeason, now: number) {
+  return (season.is_practice || season.picks_approved === true) && !isZBowlLocked(season, now);
 }

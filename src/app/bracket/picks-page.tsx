@@ -196,6 +196,10 @@ export default function BracketPage() {
         router.replace(getTournamentStartingPath());
         return;
       }
+      if (lifecycle.phase === "setup" && lifecycle.fieldReady) {
+        router.replace(MARCH_MADNESS_PATH);
+        return;
+      }
 
       if (
         lifecycle.phase !== "picks_open" ||

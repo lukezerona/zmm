@@ -93,13 +93,11 @@ export async function POST(request: Request) {
   if (authorization.response) return authorization.response;
   const pool = launchPool(request);
   if (pool !== "zmm" && pool !== "z-bowl") return jsonError("Unknown tournament.", 400);
-  const body: { approvalToken?: unknown } | null = pool === "z-bowl"
-    ? await request.json().catch(() => null)
-    : null;
+  const body: { approvalToken?: unknown } | null = await request.json().catch(() => null);
   return invokeLaunch({
     mode: "send",
     pool,
     approvedBy: authorization.user.id,
-    ...(pool === "z-bowl" ? { approvalToken: body?.approvalToken } : {}),
+    approvalToken: body?.approvalToken,
   });
 }

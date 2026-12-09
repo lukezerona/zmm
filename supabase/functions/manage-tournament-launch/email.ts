@@ -173,7 +173,7 @@ export function renderCommissionerReadyEmail(
     <div style="margin:0 0 20px;padding:16px;background:#020d14;border:1px solid #1c4d68;border-radius:10px;color:#9fb5c1;font-size:14px;line-height:1.55;">
       <strong style="color:#dcebf2;">Final Four:</strong> ${escapeHtml(summary.finalFourPairings.join(" and "))}
     </div>
-    <p style="margin:0;color:#ffca85;font-size:15px;line-height:1.6;text-align:center;"><strong>Nothing has been sent to the family yet.</strong><br>Check the bracket, then approve the opening email from the Commissioner screen.</p>`;
+    <p style="margin:0;color:#ffca85;font-size:15px;line-height:1.6;text-align:center;"><strong>Picks have not opened yet.</strong><br>Check the bracket, then use Open picks &amp; send announcement on the Commissioner screen.</p>`;
   return {
     subject: `[ZMM] ${summary.seasonYear} bracket field is ready for review`,
     textContent,

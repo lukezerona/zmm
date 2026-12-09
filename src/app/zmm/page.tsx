@@ -194,8 +194,8 @@ export default function MarchMadnessPage() {
         return false;
       }
 
-      const preTournamentMode = lifecycle.phase === "picks_open";
-      const activeSeasonYear = preTournamentMode
+      const preTournamentMode = lifecycle.phase === "picks_open" || (lifecycle.phase === "setup" && lifecycle.fieldReady);
+      const activeSeasonYear = lifecycle.phase === "picks_open"
         ? (lifecycle.configuredSeasonYear ?? lifecycle.seasonYear)
         : (lifecycle.seasonYear ?? lifecycle.configuredSeasonYear);
       if (activeSeasonYear === null) {
@@ -571,7 +571,9 @@ export default function MarchMadnessPage() {
     };
   }, [requestRefresh, scheduleGamesRefresh]);
 
-  const preTournamentMode = lifecycle?.phase === "picks_open";
+  const picksOpen = lifecycle?.phase === "picks_open";
+  const awaitingApproval = lifecycle?.phase === "setup" && lifecycle.fieldReady;
+  const preTournamentMode = picksOpen || awaitingApproval;
   const selectedBracketId =
     !preTournamentMode && brackets.some((bracket) => bracket.id === viewedBracketId)
       ? viewedBracketId
@@ -706,7 +708,7 @@ export default function MarchMadnessPage() {
     );
   }
 
-  const entryCutoff = preTournamentMode && lifecycle.entryDeadline ? (
+  const entryCutoff = picksOpen && lifecycle.entryDeadline ? (
     <EntryDeadlineCountdown key={lifecycle.entryDeadline} deadline={lifecycle.entryDeadline} onExpire={refreshAtEntryDeadline} />
   ) : null;
 
@@ -772,7 +774,7 @@ export default function MarchMadnessPage() {
             Welcome back, <em>@{profile.username}</em>.
           </h1>
         </div>
-        {preTournamentMode && (
+        {picksOpen && (
           <div className={styles.heroActions}>
             <Link className={styles.historyAction} href={MARCH_MADNESS_PICKS_PATH}>
               <ArrowLeft size={17} aria-hidden="true" />
@@ -781,6 +783,8 @@ export default function MarchMadnessPage() {
           </div>
         )}
       </section>
+
+      {awaitingApproval && <p role="status">The field is ready. Picks open after the commissioner approves it.</p>}
 
       <section
         className={styles.desktopGameDayCarousel}
@@ -892,7 +896,7 @@ export default function MarchMadnessPage() {
           data-tournament-swipe-active={mobileTournamentView === "bracket" || undefined}
           inert={isMobileTournamentViewport && mobileTournamentView !== "bracket"}
         >
-          {preTournamentMode && (
+          {picksOpen && (
             <Link className={styles.mobileBracketCreateLink} href={MARCH_MADNESS_PICKS_PATH}>
               <ArrowLeft size={16} aria-hidden="true" />
               Back to Bracket Creation

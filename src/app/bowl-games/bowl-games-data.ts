@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ZBowlGame, ZBowlSeason, ZBowlStandings } from "@/lib/zbowl";
 
 export const ZBOWL_ENTRY_FIELDS = "id, display_name, picks, tiebreaker_total";
-const SEASON_FIELDS = "season_key, season_year, label, is_practice, entries_lock_at";
+const SEASON_FIELDS = "season_key, season_year, label, is_practice, entries_lock_at, picks_approved";
 const GAME_FIELDS = "game_key, title, kickoff_at, broadcast, venue, round_number, sort_order, top_team, bottom_team, top_from, bottom_from, is_championship, status, winner_team_id, total_score, top_score, bottom_score, period, clock";
 
 export async function currentBowlSeason(client: SupabaseClient) {
