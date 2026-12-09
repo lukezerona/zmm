@@ -822,7 +822,7 @@ function Spreadsheet({ requestedSeasonYear }: { requestedSeasonYear: number | nu
       </header>
 
       <section
-        className={styles.sheetPanel}
+        className={`${styles.sheetPanel} ${styles.zmmSheetPanel}`}
         id="top"
         aria-label="Family pick spreadsheet"
       >

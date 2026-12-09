@@ -48,6 +48,10 @@
 }
 
 @media (width > 760px) {
+  .zmmSheetPanel {
+    margin-top: 16px;
+  }
+
   .sheetToolbar:has(.sheetHeading) {
     padding-block: 8px;
   }
