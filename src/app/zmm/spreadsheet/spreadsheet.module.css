@@ -619,7 +619,7 @@ thead .stickyCell {
 .pick {
   overflow: hidden;
   color: #b9ccd7;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 750;
   line-height: 1.25;
   text-overflow: ellipsis;
@@ -1040,7 +1040,6 @@ thead .stickyCell {
 
   .pick {
     padding-inline: 5px !important;
-    font-size: 13px;
     line-height: 1.2;
     overflow-wrap: anywhere;
     text-overflow: clip;
