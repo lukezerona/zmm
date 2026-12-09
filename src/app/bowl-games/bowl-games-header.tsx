@@ -38,7 +38,7 @@ export function BowlGamesHeader({ username, view, isCommissioner, allowLeaving, 
 
   if (view !== "picks") {
     return (
-      <header className={view === "spreadsheet" ? zmm.header : `${zmm.header} ${zmm.compactBowlResultsHeader}`}>
+      <header className={view === "spreadsheet" && archiveYear === null ? zmm.header : `${zmm.header} ${zmm.compactBowlResultsHeader}`}>
         <GameHeaderBrand activeGame="bowl-games" className={zmm.headerBrand} />
         <TournamentViewSwitcher game="bowl-games" activeView={view === "spreadsheet" ? "spreadsheet" : "brackets"}
           bracketsHref={bracketsHref} spreadsheetHref={spreadsheetHref} spreadsheetAvailable={spreadsheetAvailable} />

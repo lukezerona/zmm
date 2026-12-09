@@ -126,7 +126,7 @@ export function BowlGamesSpreadsheet({ season, games, standings, rows, archives,
   ) : (actualTotal ?? "—");
 
   return (
-    <section className={styles.sheetPanel} aria-label="Family pick spreadsheet">
+    <section className={isArchive ? `${styles.sheetPanel} ${styles.zmmSheetPanel}` : styles.sheetPanel} aria-label="Family pick spreadsheet">
       <div className={styles.sheetToolbar}>
         <div className={styles.sheetHeading}>
           <span>{rows.length} PARTICIPANTS</span>
