@@ -2427,13 +2427,26 @@
 
   .leaderboardInlineToolbar .leaderboardLiveControls {
     grid-area: 2 / 1 / 3 / 3;
-    gap: 4px;
+    justify-content: flex-end;
+    gap: 3px;
   }
 
   .leaderboardLiveControls .updateDetails {
     min-width: 0;
     align-items: flex-end;
+    gap: 2px;
     text-align: end;
+  }
+
+  .leaderboardLiveControls .updateDetails > [role="status"] {
+    display: block;
+  }
+
+  .leaderboardLiveControls .updateDetails > [role="status"] > i {
+    display: inline-block;
+    width: 7px;
+    margin-inline-end: 2px;
+    vertical-align: middle;
   }
 
   .leaderboardArchiveToolbar .leaderboardActions {
@@ -2445,9 +2458,9 @@
     margin: 0;
   }
 
-  .leaderboardRefreshButton > svg {
-    position: relative;
-    left: 1px;
+  .updated .leaderboardRefreshButton {
+    display: grid;
+    place-items: center;
   }
 
   .mobileTournamentTabs {

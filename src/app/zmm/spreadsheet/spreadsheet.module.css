@@ -824,19 +824,21 @@ thead .stickyCell {
   .refreshStatus {
     grid-area: 1 / 2;
     min-width: 0;
-    padding-inline-end: 37px;
+    padding-inline-end: calc(var(--sheet-icon-size) + 3px);
     text-align: end;
     line-height: 1.1;
     gap: 2px;
   }
 
   .refreshStatus > [role="status"] {
-    align-items: flex-start;
-    text-align: start;
+    display: block;
   }
 
   .refreshStatus > [role="status"] > i {
-    margin-block-start: 2px;
+    display: inline-block;
+    width: 7px;
+    margin-inline-end: 2px;
+    vertical-align: middle;
   }
 
   .refreshButton {
