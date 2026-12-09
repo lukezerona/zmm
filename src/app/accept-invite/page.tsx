@@ -167,7 +167,7 @@ export default function AcceptInvitePage() {
       return;
     }
     if (!isSetupMailboxCode(mailboxCode)) {
-      setMessage("Enter the six-digit verification code sent to the email address on your invitation.");
+      setMessage(`Enter the ${setupMailboxCodeLength}-digit verification code sent to the email address on your invitation.`);
       return;
     }
 
@@ -335,7 +335,7 @@ export default function AcceptInvitePage() {
               </div>
 
               <label htmlFor="setup-mailbox-code">Email verification code</label>
-              <span className={styles.hint} id="mailbox-code-hint">We send this code only to the address on the original invitation.</span>
+              <span className={styles.hint} id="mailbox-code-hint">We send this {setupMailboxCodeLength}-digit code only to the address on the original invitation.</span>
               <div className={styles.codeControls}>
                 <input
                   id="setup-mailbox-code"

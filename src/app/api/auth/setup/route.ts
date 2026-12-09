@@ -1,5 +1,5 @@
 import { createRequestAuthClient, digestSetupMailboxCode, getSupabaseAdmin } from "@/lib/supabase-server";
-import { isSetupMailboxCode, normalizeSetupUsername, validatePlayerAccount } from "@/lib/player-account-setup";
+import { isSetupMailboxCode, normalizeSetupUsername, setupMailboxCodeLength, validatePlayerAccount } from "@/lib/player-account-setup";
 
 export const runtime = "nodejs";
 
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
   if (validation) return respond({ error: validation }, 400);
   const mailboxCode = typeof body?.mailboxCode === "string" ? body.mailboxCode.trim() : "";
   if (!isSetupMailboxCode(mailboxCode)) {
-    return respond({ error: "Enter the six-digit code sent to the email address on your invitation." }, 400);
+    return respond({ error: `Enter the ${setupMailboxCodeLength}-digit code sent to the email address on your invitation.` }, 400);
   }
 
   try {

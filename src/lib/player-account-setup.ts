@@ -1,9 +1,10 @@
 export const minimumPasswordLength = 6;
 export const setupUsernamePattern = /^[a-z0-9][a-z0-9_.-]{2,23}$/;
-export const setupMailboxCodeLength = 6;
+// Match the Email OTP Length configured in production Supabase Auth.
+export const setupMailboxCodeLength = 8;
 
 export function isSetupMailboxCode(code: string) {
-  return /^[0-9]{6}$/.test(code);
+  return code.length === setupMailboxCodeLength && /^[0-9]+$/.test(code);
 }
 
 export function normalizeSetupUsername(value: string) {

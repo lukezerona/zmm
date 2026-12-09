@@ -1154,7 +1154,7 @@ test("invite setup preserves a requested sport and still creates a usable userna
       assert.equal(url, "/api/auth/setup");
       const submission = JSON.parse(body);
       assert.equal(submission.password, submission.confirmation);
-      assert.equal(submission.mailboxCode, "004321");
+      assert.equal(submission.mailboxCode, "00432198");
       profile = { user_id: userId, username: submission.username };
       savedPassword = submission.password;
       return Response.json({ ok: true });
@@ -1164,7 +1164,8 @@ test("invite setup preserves a requested sport and still creates a usable userna
   await ui.runEffects();
   await nodes(ui.render()).find((node) => node.props.children === "Send code").props.onClick();
   assert.ok(nodes(ui.render()).some((node) => node.props.role === "status" && node.props.children.includes("Code sent")));
-  for (const [id, value] of [["username", "FamilyPlayer"], ["password", "fixture-password"], ["confirm-password", "fixture-password"], ["setup-mailbox-code", "004321"]]) {
+  assert.equal(nodes(ui.render()).find((node) => node.props.id === "setup-mailbox-code").props.maxLength, 8);
+  for (const [id, value] of [["username", "FamilyPlayer"], ["password", "fixture-password"], ["confirm-password", "fixture-password"], ["setup-mailbox-code", "00432198"]]) {
     nodes(ui.render()).find((node) => node.props.id === id).props.onChange({ target: { value } });
   }
   await nodes(ui.render()).find((node) => node.type === "form").props.onSubmit(submit);
@@ -1204,7 +1205,7 @@ test("account setup requires verification of the invited mailbox before saving b
         assert.equal(id, userId);
         assert.equal(address, email);
         if (code === "smtp-pending:invite-session") return "pending-digest";
-        return code === "smtp-verified:invite-session:004321" ? "verified-digest" : "wrong-digest";
+        return code === "smtp-verified:invite-session:00432198" ? "verified-digest" : "wrong-digest";
       },
       createRequestAuthClient: () => ({ auth: { getUser: async (token) => {
         assert.equal(token, "invite-session");
@@ -1213,7 +1214,7 @@ test("account setup requires verification of the invited mailbox before saving b
         verifyCalls++;
         assert.equal(input.type, "email");
         assert.equal(input.email, email);
-        return input.token === "004321"
+        return input.token === "00432198"
           ? { data: { user: { id: userId, email } }, error: null }
           : { data: { user: null }, error: { code: "otp_expired" } };
       } } }),
@@ -1246,12 +1247,18 @@ test("account setup requires verification of the invited mailbox before saving b
     headers: token ? { authorization: "Bearer " + token } : {},
     body: JSON.stringify(body),
   }));
-  const valid = { username: "FamilyPlayer", password: "fixture-password", confirmation: "fixture-password", mailboxCode: "004321", email: "uninvited@example.test" };
+  const valid = { username: "FamilyPlayer", password: "fixture-password", confirmation: "fixture-password", mailboxCode: "00432198", email: "uninvited@example.test" };
   assert.equal((await submitTo(valid, "")).status, 401);
   assert.equal((await submitTo({ ...valid, username: "x" })).status, 400);
   assert.equal((await submitTo({ ...valid, confirmation: "mismatch" })).status, 400);
   assert.equal((await submitTo({ ...valid, mailboxCode: "" })).status, 400);
-  assert.equal((await submitTo({ ...valid, mailboxCode: "654321" })).status, 400);
+  const truncated = await submitTo({ ...valid, mailboxCode: "004321" });
+  assert.equal(truncated.status, 400);
+  assert.match((await truncated.json()).error, /8-digit/);
+  assert.equal((await submitTo({ ...valid, mailboxCode: "004321987" })).status, 400);
+  assert.equal((await submitTo({ ...valid, mailboxCode: "00432x98" })).status, 400);
+  assert.equal(verifyCalls, 0);
+  assert.equal((await submitTo({ ...valid, mailboxCode: "65432198" })).status, 400);
   assert.equal(writes.length, 0);
   duplicate = true;
   const rejected = await submitTo(valid);
