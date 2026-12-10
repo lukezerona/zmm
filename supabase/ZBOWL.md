@@ -23,6 +23,7 @@ Apply `migrations/20261207224306_expose_zbowl_payment_due_status.sql` after the 
 3. Check with `{"mode":"discover","dryRun":true}` before enabling the cron if desired. Automatic publication makes the complete schedule and its cutoff visible in one database transaction. It won't overwrite a published season, replace saved entries, or open a new pool after kickoff. If the official source changes format and can't be verified, check the response and use the manual `load` path with a verified feeder map if needed. The importer requests individual Eastern calendar dates from ESPN.
 4. As in ZMM, an hourly season manager activates the 15-second score job during the tournament window. The window starts on the first kickoff's Eastern calendar day and allows the last game to run past midnight. The job skips ESPN on days without scheduled/live games, follows overnight games, and switches itself off on the next tick after the championship is final or the window expires. Use `{"mode":"sync","seasonKey":"…"}` to backfill a non-practice season or recover missed results. Re-running sync does not write unchanged scores or downgrade finals.
 5. Tournament Central listens for published score and season changes through Realtime. Visible, online tabs have a 30-second fallback while games are unfinished; finished seasons and history show stored results without score polling. RPC and publication access does not expose picks.
+6. After the `sync_bowl_cutoff_and_field_alerts` migration and the updated Edge deployment, install `cron/schedule_zbowl_published_schedule.sql` to refresh kickoff times and detect confirmed cancellations or team replacements on the official schedule every 15 minutes. `{"mode":"schedule","dryRun":true}` reports what would change without saving anything. The displayed cutoff follows the earliest eligible kickoff in either direction. A confirmed replacement is flagged for review; the job does not transfer submitted picks to the replacement team.
 
 The historical ESPN load uses a separate `2025-espn` season in ZMM Dev. It can be published to History: a published practice replay remains the default while there is no open or underway official season. The 2026 season is not affected by this test.
 
@@ -54,6 +55,11 @@ Accounts with no saved Z-Bowl bracket get their version around 24 hours before
 the cutoff. The day-before versions share one delivery slot. Reminders and
 announcements stop at cutoff; preseason results, hidden schedules, and practice
 replays are not used to decide who receives them.
+
+After picks open, the existing launch check sends a commissioner-only email when
+the approved field, kickoff times, or cutoff changes. The same change is not sent
+on each poll, and later distinct changes can send a new notice. Reinstall the
+communications schedule after this change so the check also runs during play.
 
 Secret-authenticated preview requests:
 

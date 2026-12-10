@@ -190,44 +190,28 @@ export function renderCommissionerReadyEmail(
 
 export function renderFieldChangedEmail(
   config: CommunicationConfig,
-  summary: FieldSummary,
+  change: { bowl: boolean; seasonYear: number; entryDeadline: Date | null; issues: string[] },
 ): EmailContent {
-  if (summary.bowl) {
-    const review = `${config.app_url.replace(/\/$/, "")}${BOWL_BRAND.central}/commissioner#tournament-launch`;
-    const text = "The eligible games, CFP bracket, kickoff times, or entry deadline changed after the family announcement. Review the schedule before contacting players.";
-    return {
-      subject: `[Z-Bowl URGENT] ${summary.seasonYear} schedule changed after launch`,
-      textContent: `${text}\n\n${review}`,
-      htmlContent: emailShell({
-        bowl: true, eyebrow: "SCHEDULE CHANGED", heading: "Manual review required",
-        preview: text, body: `<p style="color:#ffd9df;font-size:16px;line-height:1.65;">${escapeHtml(text)}</p>`,
-        actionLabel: "Review Z-Bowl", actionUrl: review,
-      }),
-    };
-  }
-  const reviewUrl =
-    `${config.app_url.replace(/\/$/, "")}/zmm/commissioner?returnTo=/zmm#tournament-launch`;
-  const textContent = [
-    `ZMM ${summary.seasonYear} field changed after the family announcement`,
-    "",
-    "The first-round field or official region pairings changed after the brackets-open email was sent.",
-    "Review ESPN, the official NCAA bracket, and ZMM immediately.",
-    "",
-    `Review ZMM: ${reviewUrl}`,
-  ].join("\n");
-  const body = `
-    <div style="padding:18px;background:#38131a;border:1px solid #8b3544;border-radius:12px;color:#ffd9df;font-size:16px;line-height:1.65;">
-      The first-round field or official region pairings changed after the brackets-open email was sent. Review ESPN, the official NCAA bracket, and ZMM immediately.
-    </div>`;
+  const pool = change.bowl ? BOWL_BRAND.short : "ZMM";
+  const route = change.bowl ? BOWL_BRAND.central : "/zmm";
+  const reviewUrl = new URL(`${route}/commissioner#tournament-launch`, config.app_url).href;
+  const intro = change.bowl
+    ? "The Bowl or CFP schedule changed after you opened picks."
+    : "The Round of 64 field, tipoff times, or Final Four pairings changed after you opened picks.";
+  const deadline = change.entryDeadline && Number.isFinite(+change.entryDeadline)
+    ? `Current picks deadline: ${formatDeadline(change.entryDeadline)}.` : "The picks deadline could not be verified.";
+  const issues = change.issues.slice(0, 8);
   return {
-    subject: `[ZMM URGENT] ${summary.seasonYear} field changed after launch`,
-    textContent,
+    subject: `[${pool}] ${change.seasonYear} schedule changed after picks opened`,
+    textContent: [intro, deadline, ...issues.map((issue) => `- ${issue}`), "", `Review ${pool}: ${reviewUrl}`].join("\n"),
     htmlContent: emailShell({
-      eyebrow: "FIELD CHANGED",
-      heading: "Manual review required",
-      preview: "The tournament field changed after the family announcement.",
-      body,
-      actionLabel: "Review ZMM now",
+      bowl: change.bowl,
+      eyebrow: "SCHEDULE CHANGED",
+      heading: "Review the schedule",
+      preview: intro,
+      body: `<p>${escapeHtml(intro)}</p><p><strong>${escapeHtml(deadline)}</strong></p>` +
+        (issues.length ? `<ul>${issues.map((issue) => `<li>${escapeHtml(issue)}</li>`).join("")}</ul>` : ""),
+      actionLabel: `Review ${pool}`,
       actionUrl: reviewUrl,
     }),
   };

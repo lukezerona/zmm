@@ -38,6 +38,7 @@ type FirstRoundGame = {
   starts_at: string;
   region: string | null;
   status_state: string | null;
+  status_description?: string | null;
   completed: boolean;
   home_team_id: string;
   home_team_name: string;
@@ -74,6 +75,7 @@ type LaunchRow = {
   field_changed_after_launch_at: string | null;
   field_change_idempotency_key: string;
   field_change_message_id: string | null;
+  last_field_change_signature: string | null;
   last_error: string | null;
 };
 
@@ -90,6 +92,7 @@ type FieldEvaluation = {
   entryDeadline: Date | null;
   signature: string | null;
   summary: FieldSummary | null;
+  watchForChanges?: boolean;
 };
 
 type JsonRecord = Record<string, unknown>;
@@ -169,7 +172,7 @@ async function evaluateField(
 ): Promise<FieldEvaluation> {
   const { data: config, error: configError } = await admin
     .from("espn_sync_config")
-    .select("season_year, lifecycle_override, entry_deadline_override")
+    .select("season_year, enabled, tournament_start, tournament_end, lifecycle_override, entry_deadline_override")
     .eq("source", SOURCE)
     .single();
   if (configError || !config) {
@@ -180,11 +183,14 @@ async function evaluateField(
     );
   }
   const seasonYear = Number(config.season_year);
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  const watchForChanges = config.enabled && config.lifecycle_override === null &&
+    today >= config.tournament_start && today <= config.tournament_end;
   const [gamesResult, pairingResult, unclassifiedResult] = await Promise.all([
     admin
       .from("espn_games")
       .select(
-        "espn_event_id, starts_at, region, status_state, completed, home_team_id, home_team_name, home_team_seed, away_team_id, away_team_name, away_team_seed",
+        "espn_event_id, starts_at, region, status_state, status_description, completed, home_team_id, home_team_name, home_team_seed, away_team_id, away_team_name, away_team_seed",
       )
       .eq("season_year", seasonYear)
       .eq("round_code", "ROUND_OF_64")
@@ -225,6 +231,10 @@ async function evaluateField(
   }
   if (games.some((game) => game.completed || game.status_state !== "pre")) {
     issues.push("At least one first-round game has already started.");
+  }
+  const interruptions = games.filter((game) => /cancel|postpon/i.test(game.status_description ?? ""));
+  for (const game of interruptions) {
+    issues.push(`${game.away_team_name} vs. ${game.home_team_name}: ESPN lists this game as ${game.status_description}.`);
   }
   if (
     games.some((game) =>
@@ -304,17 +314,6 @@ async function evaluateField(
     issues.push("The bracket entry deadline is not in the future.");
   }
 
-  if (issues.length || !pairing || !entryDeadline) {
-    return {
-      ready: false,
-      issues,
-      seasonYear,
-      entryDeadline,
-      signature: null,
-      summary: null,
-    };
-  }
-
   const signature = await sha256({
     seasonYear,
     games: games.map((game) => ({
@@ -331,17 +330,22 @@ async function evaluateField(
         game.away_team_name,
         game.away_team_seed,
       ],
+      ...(/cancel|postpon/i.test(game.status_description ?? "") ? { scheduleStatus: game.status_description } : {}),
     })),
-    pairingHash: pairing.source_payload_hash,
+    pairingHash: pairing?.source_payload_hash ?? null,
     configuredRegions,
-    entryDeadline: entryDeadline.toISOString(),
+    entryDeadline: entryDeadline && Number.isFinite(entryDeadline.getTime()) ? entryDeadline.toISOString() : null,
   });
+  if (issues.length || !pairing || !entryDeadline) {
+    return { ready: false, issues, seasonYear, entryDeadline, signature, summary: null, watchForChanges };
+  }
   return {
     ready: true,
     issues: [],
     seasonYear,
     entryDeadline,
     signature,
+    watchForChanges,
     summary: {
       seasonYear,
       gameCount: games.length,
@@ -364,13 +368,15 @@ async function evaluateBowlField(admin: SupabaseClient): Promise<FieldEvaluation
     summary: null,
   };
   const entryDeadline = new Date(season.entries_lock_at);
-  const games = eligibleBowlGames(await loadBowlGames(admin, season.season_key));
+  const allGames = await loadBowlGames(admin, season.season_key);
+  const games = eligibleBowlGames(allGames);
   const issues = bowlFieldIssues(games, entryDeadline, now);
+  const feedIssues = allGames.flatMap((game) => game.espn_schedule_issue ? [game.espn_schedule_issue] : []);
   const nonPlayoff = games.filter((game) => game.round_number === 0).length;
   const validDeadline = Number.isFinite(entryDeadline.getTime());
   return {
-    ready: issues.length === 0,
-    issues,
+    ready: issues.length === 0 && feedIssues.length === 0,
+    issues: [...feedIssues, ...issues],
     seasonYear: season.season_year,
     entryDeadline: validDeadline ? entryDeadline : null,
     signature: validDeadline ? await sha256(bowlFieldSignature(season.season_key, games, entryDeadline)) : null,
@@ -566,8 +572,7 @@ const handler = {
 
       if (mode === "check") {
         const changed = Boolean(launch?.approved_at && evaluation.signature && launch.field_signature !== evaluation.signature);
-        const bowlScheduleChangedBeforeLock = bowl && changed && evaluation.entryDeadline && evaluation.entryDeadline > new Date();
-        if (!(evaluation.ready || bowlScheduleChangedBeforeLock) || !evaluation.signature || !evaluation.summary) {
+        if (!changed && (!evaluation.ready || !evaluation.signature || !evaluation.summary)) {
           return Response.json(publicStatus({
             bowl,
             deliveryEnabled,
@@ -578,19 +583,21 @@ const handler = {
           }));
         }
 
-        if (
-          launch?.approved_at &&
-          launch.field_signature !== evaluation.signature
-        ) {
-          if (!launch.field_changed_after_launch_at) {
-            const content = renderFieldChangedEmail(config, evaluation.summary);
+        if (changed && launch && evaluation.signature) {
+          if (evaluation.watchForChanges === false) return Response.json({ status: "schedule_watch_inactive" });
+          if (launch.last_field_change_signature !== evaluation.signature) {
+            const content = renderFieldChangedEmail(config, {
+              bowl, seasonYear: evaluation.seasonYear, entryDeadline: evaluation.entryDeadline, issues: evaluation.issues,
+            });
+            const hash = await sha256([launch.field_change_idempotency_key, evaluation.signature]);
+            const messageKey = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
             const messageId = await sendBrevoEmail({
               bowl,
               config,
               toEmail: config.commissioner_email,
               toName: config.commissioner_name,
               content,
-              idempotencyKey: launch.field_change_idempotency_key,
+              idempotencyKey: messageKey,
               tags: ["field-change-alert"],
             });
             const changedAt = new Date().toISOString();
@@ -599,6 +606,7 @@ const handler = {
               .update({
                 field_changed_after_launch_at: changedAt,
                 field_change_message_id: messageId,
+                last_field_change_signature: evaluation.signature,
                 last_error:
                   "The tournament field changed after picks were approved.",
                 updated_at: changedAt,
@@ -620,6 +628,7 @@ const handler = {
                 ready: false,
                 issues: [
                   "The field changed after picks were approved. Manual review is required.",
+                  ...evaluation.issues,
                 ],
               },
               launch,
@@ -630,6 +639,7 @@ const handler = {
           }, { status: 409 });
         }
 
+        if (!evaluation.signature || !evaluation.summary) throw new Error("A tournament field summary is required.");
         launch = await ensureLaunchReview(ctx.supabaseAdmin, launchTable, evaluation, launch);
         if (!launch || launch.field_signature !== evaluation.signature) {
           return Response.json({ error: "The schedule changed while preparing review. The next check will revalidate it." }, { status: 409 });

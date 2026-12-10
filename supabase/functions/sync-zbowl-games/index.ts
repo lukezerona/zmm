@@ -1,8 +1,10 @@
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { withSupabase } from "@supabase/server";
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2.110.2";
 import { automaticScoreboardDays, buildSchedule, dayRange, easternDay, fetchScoreboards, mapLimited, scoreboardChanges, type Game } from "./scoreboard.ts";
 import { buildOfficialCfpMap, discoveryScoreboardDays, discoverySeason, loadOfficialBracket } from "./discovery.ts";
 import { maybeAlertBowlSync } from "./email-alert.ts";
+import { publishedScheduleChanges, publishedScheduleDays } from "./published-schedule.ts";
 
 const response = (body: object, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const cleanKey = (value: unknown) => typeof value === "string" && /^[a-z0-9-]{1,64}$/.test(value) ? value : "";
@@ -10,11 +12,11 @@ const cleanKey = (value: unknown) => typeof value === "string" && /^[a-z0-9-]{1,
 const handler = {
   fetch: withSupabase({ auth: ["secret"] }, async (request, context) => {
     if (request.method !== "POST") return response({ error: "Use POST." }, 405);
-    const admin = context.supabaseAdmin;
+    const admin: SupabaseClient = context.supabaseAdmin;
     const input = await request.json().catch(() => null);
     if (!input || typeof input !== "object" || Array.isArray(input)) return response({ error: "Invalid JSON request." }, 400);
     const mode = input.mode ?? "auto";
-    if (!["load", "sync", "auto", "discover"].includes(mode)) return response({ error: "Unknown mode." }, 400);
+    if (!["load", "sync", "auto", "discover", "schedule"].includes(mode)) return response({ error: "Unknown mode." }, 400);
     let activeKey = cleanKey(input.seasonKey);
 
     async function readGames(key: string): Promise<Game[]> {
@@ -44,6 +46,47 @@ const handler = {
     }
 
     try {
+      if (mode === "schedule") {
+        const now = new Date();
+        const season = await admin.from("zbowl_seasons").select("season_key,season_year,entries_lock_at")
+          .eq("published", true).eq("is_practice", false).order("season_year", { ascending: false }).limit(1).maybeSingle();
+        if (season.error) throw season.error;
+        if (!season.data) return response({ mode, state: "offseason" });
+        activeKey = season.data.season_key;
+        const games = await readGames(activeKey);
+        const championship = games.find((game) => game.is_championship);
+        if (!championship || ["canceled", "final"].includes(championship.status) ||
+          Date.parse(championship.kickoff_at) < +now - 86_400_000 ||
+          Date.parse(season.data.entries_lock_at) > +now + 30 * 86_400_000) return response({ mode, state: "offseason" });
+        const days = publishedScheduleDays(games, now);
+        const pages = await mapLimited(days, 6, async (day) => {
+          try { return { events: await fetchScoreboards([day], loadDay), error: null }; }
+          catch (error) { return { events: null, error: (error as Error).message }; }
+        });
+        const unavailable = pages.flatMap((page) => page.error ? [page.error] : []);
+        if (unavailable.length === days.length) throw new Error(unavailable[0] ?? "No schedule dates were available.");
+        const events = new Map(pages.flatMap((page) => page.events ? [...page.events] : []));
+        const updates = publishedScheduleChanges(games, events, season.data.season_year);
+        const gameById = new Map(games.map((game) => [game.espn_event_id, game]));
+        const byId = new Map(updates.map((update) => [update.event_id, update]));
+        const eligible = games.filter((game) => {
+          const update = game.espn_event_id ? byId.get(game.espn_event_id) : undefined;
+          return game.espn_event_id && update?.canceled !== true && (game.status !== "canceled" || update?.scheduled);
+        });
+        const first = Math.min(...eligible.map((game) =>
+          Date.parse((game.espn_event_id && byId.get(game.espn_event_id)?.kickoff_at) || game.kickoff_at)));
+        const summary = { mode, season: activeKey, days: days.length, matched: updates.length, failedDays: unavailable.length,
+          changedKickoffs: updates.filter((update) => update.kickoff_at &&
+            Date.parse(update.kickoff_at) !== Date.parse(gameById.get(update.event_id)!.kickoff_at)).length,
+          issues: updates.flatMap((update) => update.issue ? [update.issue] : []),
+          previousCutoff: season.data.entries_lock_at,
+          nextCutoff: Number.isFinite(first) ? new Date(first).toISOString() : season.data.entries_lock_at };
+        if (input.dryRun === true) return response({ ...summary, dryRun: true });
+        const applied = await admin.rpc("apply_zbowl_schedule_refresh", { p_season_key: activeKey, p_changes: updates });
+        if (applied.error) throw applied.error;
+        return response({ ...summary, nextCutoff: applied.data });
+      }
+
       if (mode === "discover") {
         const now = new Date();
         const year = discoverySeason(now);

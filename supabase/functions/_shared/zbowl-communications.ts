@@ -24,6 +24,7 @@ type BowlGame = {
   status: "scheduled" | "live" | "final" | "canceled";
   round_number: number;
   is_championship: boolean;
+  espn_schedule_issue?: string | null;
   top_team: Team | null;
   bottom_team: Team | null;
   top_from: string | null;
@@ -42,7 +43,7 @@ export async function loadOfficialBowlSeason(admin: SupabaseClient) {
 
 export async function loadBowlGames(admin: SupabaseClient, key: string) {
   const { data, error } = await admin.from("zbowl_games")
-    .select("game_key,espn_event_id,kickoff_at,status,round_number,is_championship,top_team,bottom_team,top_from,bottom_from")
+    .select("game_key,espn_event_id,kickoff_at,status,round_number,is_championship,top_team,bottom_team,top_from,bottom_from,espn_schedule_issue")
     .eq("season_key", key).order("game_key");
   if (error) throw new Error(`Bowl schedule is unavailable: ${error.message}`);
   return (data ?? []) as BowlGame[];
@@ -103,6 +104,7 @@ export function bowlFieldSignature(key: string, games: BowlGame[], deadline: Dat
       game.game_key, game.espn_event_id, game.kickoff_at, game.round_number, game.is_championship,
       game.top_team?.id, game.top_team?.name, game.top_from,
       game.bottom_team?.id, game.bottom_team?.name, game.bottom_from,
+      ...(game.espn_schedule_issue ? [game.espn_schedule_issue] : []),
     ]),
   };
 }

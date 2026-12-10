@@ -16,6 +16,8 @@ export type Event = {
   id: string; title: string; date: string; broadcast: string | null; venue: string | null;
   isBowl: boolean; isPlayoff: boolean; status: Status; period: number | null; clock: string | null; teams: Slot[];
   seasonYear?: number;
+  postponed?: boolean;
+  kickoffConfirmed?: boolean;
 };
 export type Game = {
   season_key: string; game_key: string; espn_event_id: string | null; title: string;
@@ -64,7 +66,11 @@ export function parseScoreboard(payload: unknown): Event[] {
     const title = array(game.notes).map((note) => string(object(note).headline)).find(Boolean) ?? "";
     if (object(event.season).slug !== "post-season" || !id || !Number.isFinite(Date.parse(date)) || /celebration bowl/i.test(title)) return [];
     const isPlayoff = /college football playoff|\bCFP\b/i.test(title);
-    const type = object(object(game.status).type);
+    const type = object(object(game.status ?? event.status).type);
+    const statusLabel = [type.name, type.description, type.detail].map(string).join(" ");
+    const postponed = /postpon/i.test(statusLabel);
+    const kickoffConfirmed = event.dateValid !== false && event.timeValid !== false &&
+      game.dateValid !== false && game.timeValid !== false && !/\b(?:TBD|TBA)\b/i.test(statusLabel);
     const status: Status = /cancel/i.test(string(type.name)) ? "canceled" : type.completed === true ? "final"
       : type.state === "in" ? "live" : "scheduled";
     const teamRows = array(game.competitors).map(object);
@@ -81,7 +87,7 @@ export function parseScoreboard(payload: unknown): Event[] {
     const city = [string(address.city), string(address.state) || (address.city === "Nassau" ? "Bahamas" : "")].filter(Boolean).join(", ");
     const broadcast = [...new Set(array(game.broadcasts).flatMap((item) => array(object(item).names).map(string)).filter(Boolean))].join(" / ");
     const period = points(object(game.status).period), clock = string(object(game.status).displayClock);
-    return [{ id, title, date, seasonYear: points(object(event.season).year) ?? undefined,
+    return [{ id, title, date, seasonYear: points(object(event.season).year) ?? undefined, postponed, kickoffConfirmed,
       isBowl: !isPlayoff && /\bbowl\b|\bfrisco football classic\b/i.test(title), isPlayoff, status, teams,
       broadcast: broadcast || string(game.broadcast) || null,
       venue: [string(venue.fullName), city].filter(Boolean).join(" · ") || null,

@@ -46,7 +46,10 @@ test("opening is persisted before sending, and retry sends only to unsent recipi
   };
   let handler;
   let failSecond = true;
+  let fieldSignature = "fixed field";
+  let problems = [];
   const sends = [];
+  const commissionerAlerts = [];
   const { outputText } = ts.transpileModule(fs.readFileSync(require.resolve("./index.ts"), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   });
@@ -63,15 +66,20 @@ test("opening is persisted before sending, and retry sends only to unsent recipi
         }),
         loadBowlGames: async () => [{ round_number: 0 }],
         eligibleBowlGames: (games) => games,
-        bowlFieldIssues: () => [],
-        bowlFieldSignature: () => "fixed field",
+        bowlFieldIssues: () => problems,
+        bowlFieldSignature: () => fieldSignature,
       };
       assert.equal(name, "./email.ts");
       return {
         renderFamilyLaunchEmail: () => ({ subject: "Example" }),
-        async sendBrevoEmail({ toEmail }) {
+        renderFieldChangedEmail: (_, change) => ({ subject: "Field changed", issues: change.issues }),
+        async sendBrevoEmail({ toEmail, content, idempotencyKey }) {
           assert.equal(rows.zbowl_launches[0].approved_by, approver);
           assert.ok(rows.zbowl_launches[0].approved_at);
+          if (content.subject === "Field changed") {
+            commissionerAlerts.push({ content, idempotencyKey });
+            return "fixture-commissioner-alert";
+          }
           sends.push(toEmail);
           if (failSecond && toEmail === "two@example.invalid") throw new Error("simulated Brevo outage");
           return "fixture-message";
@@ -102,4 +110,15 @@ test("opening is persisted before sending, and retry sends only to unsent recipi
   assert.equal(finished.approvedAt, partial.approvedAt);
   assert.equal(finished.sentCount, 2);
   assert.deepEqual(sends, ["one@example.invalid", "two@example.invalid", "two@example.invalid"]);
+  fieldSignature = "first kickoff changed";
+  assert.equal((await request("check")).status, 409);
+  assert.equal((await request("check")).status, 409);
+  assert.equal(commissionerAlerts.length, 1);
+  fieldSignature = "team dropped";
+  problems = ["First Bowl: ESPN lists this game as canceled."];
+  assert.equal((await request("check")).status, 409);
+  assert.equal(commissionerAlerts.length, 2);
+  assert.notEqual(commissionerAlerts[0].idempotencyKey, commissionerAlerts[1].idempotencyKey);
+  assert.match(commissionerAlerts[1].content.issues[0], /canceled/);
+  assert.equal(sends.length, 3);
 });

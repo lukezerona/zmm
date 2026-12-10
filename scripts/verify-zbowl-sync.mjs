@@ -9,6 +9,10 @@ const { outputText } = ts.transpileModule(source, { compilerOptions: { module: t
 const rules = {};
 runInNewContext(outputText, { exports: rules }, { filename: "scoreboard.ts" });
 const { parseScoreboard, buildSchedule, scoreboardChanges, easternDay, dayRange, automaticScoreboardDays } = rules;
+const scheduleWatch = {};
+runInNewContext(ts.transpileModule(readFileSync(new URL("../supabase/functions/sync-zbowl-games/published-schedule.ts", import.meta.url), "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: scheduleWatch, require: () => rules }, { filename: "published-schedule.ts" });
 const discovery = {};
 runInNewContext(ts.transpileModule(readFileSync(new URL("../supabase/functions/sync-zbowl-games/discovery.ts", import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -28,6 +32,32 @@ function game(game_key, espn_event_id, round_number, slots) {
     top_from: null, bottom_from: null, is_championship: false, status: "scheduled", winner_team_id: null,
     total_score: null, top_score: null, bottom_score: null, period: null, clock: null, ...slots };
 }
+
+test("official schedule accepts both reschedule directions and identifies replacements or cancellations", () => {
+  const scheduled = game("Example Bowl", "1", 0, { top_team: team("4"), bottom_team: team("5") });
+  const later = "2026-01-01T20:00Z";
+  const [updated] = scheduleWatch.publishedScheduleChanges([scheduled], new Map([["1", {
+    id: "1", seasonYear: 2025, date: later, status: "scheduled",
+    teams: [team("4"), team("6")],
+  }]]), 2025);
+  assert.equal(updated.kickoff_at, later);
+  assert.match(updated.issue, /Team 6.*Previously confirmed: Team 5/);
+  assert.equal(updated.canceled, false);
+  assert.equal(scheduled.bottom_team.id, "5");
+
+  const earlier = "2025-12-30T20:00Z";
+  const feed = { id: "1", seasonYear: 2025, date: earlier, status: "scheduled", teams: [team("4"), team("5")] };
+  const changes = (overrides) => scheduleWatch.publishedScheduleChanges([scheduled], new Map([["1", { ...feed, ...overrides }]]), 2025);
+  assert.equal(changes({})[0].kickoff_at, earlier);
+  assert.equal(changes({ status: "canceled" })[0].canceled, true);
+  assert.equal(changes({ status: "canceled" })[0].kickoff_at, null);
+  assert.match(changes({ postponed: true })[0].issue, /postponed/);
+  assert.equal(changes({ kickoffConfirmed: false })[0].kickoff_at, null);
+  assert.equal(changes({ teams: [team("4")] })[0].issue, null);
+  assert.equal(changes({ seasonYear: 2024 }).length, 0);
+  assert.equal(scheduleWatch.publishedScheduleChanges([scheduled], new Map(), 2025).length, 0);
+  assert.ok(scheduleWatch.publishedScheduleDays([scheduled], new Date(date)).includes("20251230"));
+});
 
 test("single-date requests use Eastern game days, including games after midnight UTC", () => {
   assert.equal(easternDay(new Date(date)), "20251231");
