@@ -5,6 +5,7 @@ import {
   isServerAuthConfigured,
 } from "@/lib/supabase-server";
 import { isCommissionerUser } from "@/lib/commissioner";
+import { commissionerMissingCount, loadCommissionerPickSeason, type CommissionerPickEntry } from "@/lib/commissioner-missing-pick-state";
 
 export const runtime = "nodejs";
 
@@ -21,7 +22,7 @@ type AuthorizationResult =
   | { user: CommissionerUser; response?: never }
   | { user?: never; response: NextResponse };
 
-type BracketRow = {
+type BracketRow = CommissionerPickEntry & {
   id: string;
   user_id: string | null;
   created_at: string;
@@ -30,11 +31,12 @@ type BracketRow = {
   is_primary: boolean;
 };
 
-type BowlEntryRow = {
+type BowlEntryRow = CommissionerPickEntry & {
   id: string;
   user_id: string | null;
   created_at: string;
   display_name: string;
+  season_key: string;
   zbowl_seasons: { season_year: number; is_practice: boolean };
 };
 
@@ -129,8 +131,8 @@ export async function GET(request: Request) {
     const [bracketsResult, profilesResult, paymentsResult, usersResult] =
       await Promise.all([
         pool.pool === "z-bowl"
-          ? admin.from(pool.brackets).select("id, user_id, created_at, display_name, zbowl_seasons!inner(season_year, is_practice)").order("display_name")
-          : admin.from(pool.brackets).select("id, user_id, created_at, season_year, display_name, is_primary").order("season_year", { ascending: false }).order("display_name"),
+          ? admin.from(pool.brackets).select("id, user_id, created_at, display_name, season_key, picks, tiebreaker_total, zbowl_seasons!inner(season_year, is_practice)").order("display_name")
+          : admin.from(pool.brackets).select("id, user_id, created_at, season_year, display_name, is_primary, picks, tiebreaker_total").order("season_year", { ascending: false }).order("display_name"),
         admin.from("profiles").select("user_id, username"),
         admin
           .from(pool.payments)
@@ -180,8 +182,19 @@ export async function GET(request: Request) {
         })).sort((a, b) => b.season_year - a.season_year)
       : bracketsResult.data as BracketRow[];
 
+    const seasonRef = (bracket: PaymentBracket) => pool.pool === "z-bowl" ? bracket.season_key : bracket.season_year;
+    const seasonRefs = new Set(paymentBrackets.map(seasonRef));
+    const inspections = new Map(await Promise.all([...seasonRefs].map(async (key) => {
+      try {
+        return [key, await loadCommissionerPickSeason(admin, pool.pool, key)] as const;
+      } catch (error) {
+        console.warn("[commissioner] Missing-pick totals unavailable for one season", key, error);
+        return [key, null] as const;
+      }
+    })));
     const brackets = paymentBrackets.map((bracket) => {
       const payment = payments.get(bracket.id);
+      const inspect = inspections.get(seasonRef(bracket));
       return {
         id: bracket.id,
         accountId: bracket.user_id,
@@ -191,6 +204,7 @@ export async function GET(request: Request) {
         displayName: bracket.display_name,
         isPrimary: bracket.is_primary,
         isUnassigned: bracket.user_id === null,
+        missingPickCount: inspect ? commissionerMissingCount(inspect(bracket)) : null,
         username: bracket.user_id ? profiles.get(bracket.user_id) ?? "unknown" : "unassigned",
         email: bracket.user_id ? emails.get(bracket.user_id) ?? null : null,
         isPaid: payment?.is_paid ?? false,

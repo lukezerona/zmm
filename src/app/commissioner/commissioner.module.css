@@ -513,6 +513,84 @@
   transition: background 160ms ease;
 }
 
+.missingPickAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.32rem;
+  width: fit-content;
+  max-width: 100%;
+  border: 0;
+  padding: 0.25rem 0;
+  color: #61cfff;
+  background: transparent;
+  font: inherit;
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.missingPickAction:hover { text-decoration: underline; }
+.missingPickAction:disabled { opacity: 0.55; cursor: default; }
+
+.missingPickDialog {
+  width: min(31rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  margin: auto;
+  border: 1px solid #295264;
+  border-radius: 1rem;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  color: #eef8fc;
+  background: #0a1923;
+  color-scheme: dark;
+}
+
+.missingPickDialog::backdrop { background: rgb(1 7 12 / 76%); }
+.missingPickHeader { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.missingPickHeader h2, .missingPickHeader p { margin: 0; }
+.missingPickHeader p { margin-top: 0.2rem; overflow-wrap: anywhere; }
+.missingPickDialog p { color: #afc4d0; margin-block: 0.55rem; font-size: 0.9rem; }
+.missingPickDialog .missingPickStatus { color: #7ce6be; }
+.missingPickDialog [role="alert"] { color: #ffacac; }
+
+.missingPickForm, .missingPickForm label:not(.missingPickConfirm) {
+  display: grid;
+  min-width: 0;
+  gap: 0.4rem;
+}
+
+.missingPickForm { gap: 0.85rem; margin-top: 1rem; }
+.missingPickForm label { font-size: 0.9rem; }
+.missingPickForm p { margin: 0; }
+.missingPickForm select,
+.missingPickForm input:not([type="checkbox"]) {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.55rem;
+  border: 1px solid #295264;
+  border-radius: 0.5rem;
+  color: inherit;
+  background: #08141c;
+  font: inherit;
+}
+.missingPickConfirm { display: flex; align-items: center; gap: 0.5rem; }
+.missingPickSubmit {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.6rem;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid #36b9ee;
+  border-radius: 0.5rem;
+  color: #02131d;
+  background: #61cfff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.missingPickSubmit:disabled { opacity: 0.55; cursor: default; }
+
 .paymentRow:last-child {
   border-bottom: 0;
 }

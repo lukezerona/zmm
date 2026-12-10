@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   Check,
   CircleDollarSign,
+  CirclePlus,
   Eye,
   LoaderCircle,
   LogOut,
@@ -32,6 +33,7 @@ import { supabase } from "@/lib/supabase";
 import { LiveRefreshButton, LiveUpdateStatus } from "@/components/live-update-status";
 import { BOWL_GAMES_PATH, MARCH_MADNESS_PATH, resolveCommissionerReturnDestination, type CommissionerGame } from "@/lib/tournament-navigation";
 import { OverflowName } from "../zmm/overflow-name";
+import { MissingPickDialog } from "./missing-pick-dialog";
 import styles from "./commissioner.module.css";
 
 type CommissionerBracket = {
@@ -43,6 +45,7 @@ type CommissionerBracket = {
   displayName: string;
   isPrimary: boolean;
   isUnassigned: boolean;
+  missingPickCount: number | null;
   username: string;
   email: string | null;
   isPaid: boolean;
@@ -145,6 +148,11 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
   const [launchSending, setLaunchSending] = useState(false);
   const [launchMessage, setLaunchMessage] = useState("");
   const [showLaunchPreview, setShowLaunchPreview] = useState(false);
+  const [missingPickBracket, setMissingPickBracket] = useState<CommissionerBracket | null>(null);
+  const updateMissingPickCount = useCallback((bracketId: string, missingPickCount: number | null) => {
+    setBrackets((current) => current.map((bracket) => bracket.id === bracketId && bracket.missingPickCount !== missingPickCount
+      ? { ...bracket, missingPickCount } : bracket));
+  }, []);
   const returnDestination = resolveCommissionerReturnDestination(returnTo, game);
   const isBowl = game === "bowl-games";
   const sportName = isBowl ? "Zerona Bowl Games" : "Zerona March Madness";
@@ -906,6 +914,13 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
                   <span>{bracket.seasonLabel ?? bracket.seasonYear}</span>
                   <strong><OverflowName text={bracket.displayName} autoScrollOnMobile /></strong>
                   {bracket.isPrimary && <small>Primary bracket</small>}
+                  {(bracket.missingPickCount ?? 0) > 0 && (
+                    <button type="button" className={styles.missingPickAction}
+                      aria-label={`Fill missing pick for ${bracket.displayName}`}
+                      onClick={() => setMissingPickBracket(bracket)}>
+                      <CirclePlus size={14} aria-hidden="true" /> Fill missing pick
+                    </button>
+                  )}
                 </div>
 
                 <div className={styles.accountPayment}>
@@ -1122,6 +1137,9 @@ export function CommissionerPanel({ game, returnTo }: { game: CommissionerGame; 
         <option value="Check" />
         <option value="PayPal" />
       </datalist>
+
+      {missingPickBracket && <MissingPickDialog key={missingPickBracket.id} bracket={missingPickBracket}
+        bowl={isBowl} accessToken={accessToken} onCountChange={updateMissingPickCount} onClose={() => setMissingPickBracket(null)} />}
 
       {showLaunchPreview && launchStatus?.familyPreview && (
         <div
